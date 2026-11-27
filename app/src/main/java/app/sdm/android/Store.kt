@@ -97,6 +97,6 @@ object Prefs {
         height = sp.getInt("height", 1080)
     }
 
-    fun setMode(m: Mode) { mode = m; sp.edit().putString("mode", m.name).apply() }
-    fun setHeight(h: Int) { height = h; sp.edit().putInt("height", h).apply() }
+    fun chooseMode(m: Mode) { mode = m; sp.edit().putString("mode", m.name).apply() }
+    fun chooseHeight(h: Int) { height = h; sp.edit().putInt("height", h).apply() }
 }

@@ -126,12 +126,12 @@ private fun Home(tick: Int) {
         }
 
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Seg("Video", Prefs.mode == Mode.VIDEO) { Prefs.setMode(Mode.VIDEO) }
-            Seg("Audio MP3", Prefs.mode == Mode.AUDIO) { Prefs.setMode(Mode.AUDIO) }
+            Seg("Video", Prefs.mode == Mode.VIDEO) { Prefs.chooseMode(Mode.VIDEO) }
+            Seg("Audio MP3", Prefs.mode == Mode.AUDIO) { Prefs.chooseMode(Mode.AUDIO) }
             if (Prefs.mode == Mode.VIDEO) {
-                Seg("720p", Prefs.height == 720) { Prefs.setHeight(720) }
-                Seg("1080p", Prefs.height == 1080) { Prefs.setHeight(1080) }
-                Seg("Maks", Prefs.height == 0) { Prefs.setHeight(0) }
+                Seg("720p", Prefs.height == 720) { Prefs.chooseHeight(720) }
+                Seg("1080p", Prefs.height == 1080) { Prefs.chooseHeight(1080) }
+                Seg("Maks", Prefs.height == 0) { Prefs.chooseHeight(0) }
             }
         }
 
