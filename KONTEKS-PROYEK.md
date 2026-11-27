@@ -5,7 +5,7 @@ Pemilik: Rama. Diperbarui Claude tiap chat baru; unggah file ini di awal chat su
 ## Ringkasan
 Versi Android dari Smart Download Manager (app PC: Rust + Slint, repo penggunapribadi008/Smart-Download-Manager, file konteks PC ada di repo itu).
 Stack: Kotlin + Jetpack Compose, minSdk 29, targetSdk 34. Build lewat GitHub Actions (`.github/workflows/android.yml`, pra-rilis `build-N`).
-Versi saat ini: 0.2.0 (versionCode 2).
+Versi saat ini: 0.3.0 (versionCode 3).
 
 ## Struktur kode (app/src/main/java/app/sdm/android)
 - `Model.kt` Item, enum Mode/Kind/St, `Fmt` (format ukuran/tanggal, kategori, ikon jenis file; sama dengan PC).
@@ -15,6 +15,7 @@ Versi saat ini: 0.2.0 (versionCode 2).
 - `Downloader.kt` pembungkus yt-dlp (+ auto-update 12 jam) dan `Errors.friendly`.
 - `DownloadService.kt` service latar depan (thread pool, jeda/batal, notifikasi).
 - `Dl.kt` pintu masuk (add/enqueue/pause/resume/redownload/delete). `Entry.kt` Bagikan, ClipActivity, QS tile.
+- `AppTheme.kt` SdmTheme (dipakai layar utama + modal Bagikan). `ShareSheet.kt` modal Bagikan/clipboard (Video/Audio MP3/File + kualitas). `Browser.kt` browser SDM (WebView) yang mendeteksi video + dialog pilih unduhan.
 - UI: `Theme.kt` (palet PC, komponen), `MainActivity.kt` (drawer PUSAT/KATEGORI, daftar, filter), `Dialogs.kt` (Unduhan baru, konfirmasi hapus), `SettingsScreen.kt`.
 - Ikon: `res/drawable/ic_*.xml` dibuat dari SVG PC oleh `tools/make_assets.py`; ikon launcher dari `icons/icon.png` PC (adaptive, latar #FAFAF9).
 
@@ -26,8 +27,14 @@ Versi saat ini: 0.2.0 (versionCode 2).
   4. Fetcher diuji pada JVM (server lokal): multi-koneksi+redirect, tanpa Range, nama dari Content-Disposition, jeda lalu lanjut, HTML -> NotFileException, 404 — semua lolos, hash file cocok.
   Belum diuji di HP: UI Compose, service, MediaStore, yt-dlp (sandbox tanpa Android SDK/jaringan Maven).
 
+- 2026-11-27 (0.3.0): tiga permintaan Rama setelah build 0.2.0:
+  1. Bagikan → "Unduh via SDM" kini menampilkan modal (ShareSheet) untuk memilih Otomatis/Video/Audio MP3/File + kualitas (720p/1080p/Maks) sebelum mengunduh. Tombol cepat clipboard memakai modal yang sama. Pengaturan > "Saat Bagikan" bisa diubah ke "Langsung unduh" (Prefs.askShare). Ada pintasan "Cari video di halaman" yang membuka browser SDM.
+  2. Notifikasi unduhan: judul nama file, progres bar, "45% · 2,3 MB/s · 1 mnt lagi", tombol Jeda dan Batal. Bila >1 unduhan berjalan: tiap unduhan punya notifikasi sendiri + ringkasan "Mengunduh N file". Notifikasi "Unduhan selesai" dan "Unduhan gagal" juga ada. Pembaruan dibatasi tiap 500 ms.
+  3. Video yang linknya tidak bisa dibagikan: Browser SDM (ikon globe di layar utama, atau dari modal Bagikan). Mendeteksi alamat media dari lalu lintas halaman (HLS .m3u8, DASH .mpd, .mp4/.webm/.mp3, dll.) + elemen <video> lewat JS; tombol "Unduh (N)" membuka daftar. Stream → yt-dlp, file langsung → Fetcher, keduanya mengirim Referer + cookie dari browser (Item.ref). Opsi "Halaman ini (yt-dlp)" selalu ada. Tidak bisa: video DRM, dan blob tanpa manifest yang terdeteksi.
+  Diuji di JVM: Fetcher dengan Referer wajib (403 tanpa, sukses dengan). Belum diuji di HP: modal, notifikasi, browser (butuh WebView).
+
 ## Belum dikerjakan / ide
-- Kategori buatan sendiri, dialog Unduhan selesai khusus, tombol video di browser (itu fitur ekstensi PC).
+- Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.
 - Jika build GitHub Actions gagal: kirim log galatnya ke Claude.
 
 ## Catatan

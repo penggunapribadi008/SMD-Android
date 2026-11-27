@@ -82,15 +82,27 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val resumeTick = mutableIntStateOf(0)
+    private val browse = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AppRoot(resumeTick.intValue) }
+        browse.value = intent?.getStringExtra(EXTRA_BROWSE)
+        setContent { AppRoot(resumeTick.intValue, browse.value) { browse.value = null } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val u = intent.getStringExtra(EXTRA_BROWSE)
+        if (u != null) browse.value = u
     }
 
     override fun onResume() {
         super.onResume()
         resumeTick.intValue = resumeTick.intValue + 1
+    }
+
+    companion object {
+        const val EXTRA_BROWSE = "app.sdm.android.BROWSE"
     }
 }
 
@@ -100,50 +112,38 @@ private sealed class Dlg {
 }
 
 @Composable
-private fun AppRoot(resumeTick: Int) {
+private fun AppRoot(resumeTick: Int, browse: String?, onBrowseConsumed: () -> Unit) {
     val tick = rememberStoreTick()
-    val sysDark = isSystemInDarkTheme()
-    val dark = remember(tick.value, sysDark) {
-        when (Prefs.theme) {
-            1 -> false
-            2 -> true
-            else -> sysDark
-        }
-    }
-    val pal = if (dark) DarkPal else LightPal
-    val view = LocalView.current
-    SideEffect {
-        val w = (view.context as? Activity)?.window
-        if (w != null) {
-            w.statusBarColor = pal.bg.toArgb()
-            w.navigationBarColor = pal.bg.toArgb()
-            val c = WindowCompat.getInsetsController(w, view)
-            c.isAppearanceLightStatusBars = !dark
-            c.isAppearanceLightNavigationBars = !dark
-        }
-    }
-    val scheme = if (dark) {
-        darkColorScheme(primary = pal.acc, onPrimary = pal.onAcc, background = pal.bg, surface = pal.bg, onSurface = pal.text)
-    } else {
-        lightColorScheme(primary = pal.acc, onPrimary = pal.onAcc, background = pal.bg, surface = pal.bg, onSurface = pal.text)
-    }
-    CompositionLocalProvider(LocalPal provides pal) {
-        MaterialTheme(colorScheme = scheme) {
-            Box(Modifier.fillMaxSize().background(pal.bg)) {
-                var screen by rememberSaveable { mutableStateOf("home") }
-                if (screen == "settings") {
-                    BackHandler { screen = "home" }
-                    SettingsScreen(onBack = { screen = "home" })
-                } else {
-                    Home(resumeTick, tick.value, openSettings = { screen = "settings" })
+    SdmTheme(true) {
+        val pal = LocalPal.current
+        Box(Modifier.fillMaxSize().background(pal.bg)) {
+            var screen by rememberSaveable { mutableStateOf("home") }
+            var browseUrl by remember { mutableStateOf("") }
+            LaunchedEffect(browse) {
+                if (browse != null) {
+                    browseUrl = browse
+                    screen = "browser"
+                    onBrowseConsumed()
                 }
+            }
+            if (screen == "settings") {
+                BackHandler { screen = "home" }
+                SettingsScreen(onBack = { screen = "home" })
+            } else if (screen == "browser") {
+                BrowserScreen(browseUrl) { screen = "home" }
+            } else {
+                Home(
+                    resumeTick, tick.value,
+                    openSettings = { screen = "settings" },
+                    openBrowser = { browseUrl = ""; screen = "browser" },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit) {
+private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit, openBrowser: () -> Unit) {
     val p = LocalPal.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -250,6 +250,8 @@ private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit) {
                             T(title, p.text, 20f, FontWeight.SemiBold, 1)
                             T(view.size.toString() + " file", p.mute, 12f, maxLines = 1)
                         }
+                        RoundBtn("globe", openBrowser)
+                        Spacer(Modifier.width(8.dp))
                         RoundBtn("settings", openSettings)
                     }
                     Spacer(Modifier.height(10.dp))

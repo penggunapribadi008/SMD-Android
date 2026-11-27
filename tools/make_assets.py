@@ -80,6 +80,8 @@ extra = {  # ikon tambahan untuk Android (gaya garis yang sama)
     "back":  '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
     "close": '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     "sort":  '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7"><path d="M7 5v14M7 19l-3-3M7 19l3-3M17 19V5M17 5l-3 3M17 5l3 3"/></svg>',
+    "globe": '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9s1.3-6.3 3.8-9z"/></svg>',
+    "forward": '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
     "info":  '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/></svg>',
 }
 count = 0

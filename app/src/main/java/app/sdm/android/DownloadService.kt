@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -33,7 +34,14 @@ class DownloadService : Service() {
     private lateinit var nm: NotificationManager
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var stopping = false
-    private val listener: () -> Unit = { if (!stopping) nm.notify(NID, build()) }
+    private var notifyPending = false
+    private val shown = HashSet<Int>()   // id notifikasi per-unduhan yang sedang tampil (thread utama saja)
+    private val listener: () -> Unit = {
+        if (!stopping && !notifyPending) {
+            notifyPending = true
+            ui.postDelayed({ notifyPending = false; if (!stopping) refresh() }, 500)
+        }
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -50,7 +58,7 @@ class DownloadService : Service() {
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         stopping = false
         // Wajib segera menampilkan notifikasi latar depan.
-        val n = build()
+        val n = buildMain()
         if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else startForeground(NID, n)
 
@@ -138,7 +146,9 @@ class DownloadService : Service() {
                 if (t.wish == 0) t.wish = 1
                 finish(t)
             } else {
-                Store.update(id) { x -> x.copy(st = St.FAILED, speed = 0L, note = Errors.friendly(e)) }
+                val msg = Errors.friendly(e)
+                Store.update(id) { x -> x.copy(st = St.FAILED, speed = 0L, note = msg) }
+                notifyFailed(Store.get(id)?.name ?: item.name, msg)
             }
         }
     }
@@ -190,20 +200,103 @@ class DownloadService : Service() {
         }
     }
 
-    private fun build(): Notification {
-        val list = Store.items
-        val active = list.filter { it.st == St.RUNNING || it.st == St.QUEUED }
-        val cur = active.firstOrNull { it.st == St.RUNNING } ?: active.firstOrNull()
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    private fun itemNid(id: String): Int = (id.hashCode() and 0x0FFFFFFF) or 0x10000000
+
+    /** Daftar notifikasi per-unduhan (bila >1 berjalan) dan notifikasi latar depan. */
+    private fun refresh() {
+        val running = Store.items.filter { it.st == St.RUNNING }
+        nm.notify(NID, buildMain())
+        val want = HashSet<Int>()
+        if (running.size >= 2) {
+            for (d in running) {
+                val n = itemNid(d.id)
+                want.add(n)
+                nm.notify(n, buildItem(d))
+            }
+        }
+        for (n in shown.toList()) if (n !in want) nm.cancel(n)
+        shown.clear()
+        shown.addAll(want)
+    }
+
+    private fun action(label: String, icon: Int, act: String, id: String): Notification.Action {
+        val i = Intent(this, DownloadService::class.java).setAction(act).putExtra(Dl.EXTRA_ID, id).setData(Uri.parse("sdm://task/$id"))
+        val pi = PendingIntent.getService(this, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Action.Builder(Icon.createWithResource(this, icon), label, pi).build()
+    }
+
+    private fun openApp(): PendingIntent =
+        PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    /** "45% · 2,3 MB/s · 1 mnt lagi" */
+    private fun statusLine(d: Item): String {
+        val parts = ArrayList<String>()
+        if (d.progress > 0f) parts.add((d.progress * 100).toInt().toString() + "%")
+        if (d.speed > 0L) parts.add(Fmt.speed(d.speed))
+        if (d.size > 0L && d.speed > 0L) parts.add(Fmt.time((d.size - d.done) / d.speed) + " lagi")
+        if (parts.size >= 2) return parts.joinToString(" · ")
+        val note = d.note.take(70)
+        return if (parts.isEmpty()) note else parts[0] + " · " + note
+    }
+
+    private fun buildItem(d: Item): Notification {
+        val pct = (d.progress * 100).toInt().coerceIn(0, 100)
         val b = Notification.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle(if (active.isEmpty()) "Smart Download Manager" else "Mengunduh ${active.size} item")
-            .setContentText(if (cur != null) cur.name + " · " + (cur.progress * 100).toInt() + "%" else "Siap")
-            .setContentIntent(open)
+            .setContentTitle(d.name)
+            .setContentText(statusLine(d))
+            .setContentIntent(openApp())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-        if (cur != null) b.setProgress(100, (cur.progress * 100).toInt(), cur.progress <= 0f)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+        b.setProgress(100, pct, d.progress <= 0f)
+        b.addAction(action("Jeda", R.drawable.ic_pause, Dl.ACTION_PAUSE, d.id))
+        b.addAction(action("Batal", R.drawable.ic_close, Dl.ACTION_CANCEL, d.id))
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         return b.build()
+    }
+
+    private fun buildMain(): Notification {
+        val list = Store.items
+        val running = list.filter { it.st == St.RUNNING }
+        if (running.size == 1) return buildItem(running[0])
+        val queued = list.count { it.st == St.QUEUED }
+        val b = Notification.Builder(this, CH)
+            .setSmallIcon(R.drawable.ic_download)
+            .setContentIntent(openApp())
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+        if (running.isEmpty()) {
+            b.setContentTitle("Smart Download Manager")
+            b.setContentText(if (queued > 0) "Menunggu $queued unduhan…" else "Menyiapkan unduhan…")
+            b.setProgress(0, 0, true)
+        } else {
+            val speed = running.sumOf { it.speed }
+            val total = running.sumOf { it.size }
+            val done = running.sumOf { it.done }
+            b.setContentTitle("Mengunduh ${running.size} file")
+            b.setContentText((if (speed > 0L) Fmt.speed(speed) else "—") + (if (queued > 0) " · $queued menunggu" else ""))
+            if (total > 0L) b.setProgress(100, (done * 100 / total).toInt().coerceIn(0, 100), false) else b.setProgress(0, 0, true)
+        }
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        return b.build()
+    }
+
+    private fun notifyFailed(name: String, msg: String) {
+        try {
+            val n = Notification.Builder(this, CH_DONE)
+                .setSmallIcon(R.drawable.ic_info)
+                .setContentTitle("Unduhan gagal")
+                .setContentText(name + " — " + msg)
+                .setStyle(Notification.BigTextStyle().bigText(name + "\n" + msg))
+                .setContentIntent(openApp())
+                .setAutoCancel(true)
+                .build()
+            nm.notify(("fail" + name).hashCode(), n)
+        } catch (e: Exception) { }
     }
 
     private fun notifyDone(name: String, uri: String) {
@@ -225,6 +318,7 @@ class DownloadService : Service() {
     override fun onDestroy() {
         running = false
         Store.removeListener(listener)
+        for (n in shown) nm.cancel(n)
         pool.shutdownNow()
         super.onDestroy()
     }

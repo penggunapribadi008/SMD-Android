@@ -1,18 +1,20 @@
-# Smart Download Manager — Android (build 0.2.0)
+# Smart Download Manager — Android (build 0.3.0)
 
 Versi Android dari Smart Download Manager (versi Windows: https://github.com/penggunapribadi008/Smart-Download-Manager).
 Tampilan, palet warna, ikon, dan nama kategori disamakan dengan versi PC.
 
 ## Fitur
+- Notifikasi unduhan dengan persen, kecepatan, sisa waktu, dan tombol Jeda/Batal.
 - **File biasa** (zip, apk, pdf, dll.): mesin unduh sendiri — beberapa koneksi sekaligus (1–8), jeda/lanjut, ulang otomatis, batas kecepatan.
 - **Situs video** (YouTube, TikTok, Instagram, dll.): yt-dlp + ffmpeg di dalam aplikasi, diperbarui otomatis tiap 12 jam.
 - File disimpan ke `Download/SDM/<Kategori>` (Compressed, Program, Video, Music, Document).
 - Sidebar PUSAT/KATEGORI (geser dari kiri), pencarian, filter tanggal, urut, pil status, menu titik tiga, pilih banyak (tekan lama), tema terang/gelap/ikut sistem.
 
 ## Cara memakai
-1. **Bagikan → Unduh via SDM** dari TikTok/Instagram/Chrome/YouTube (langsung jalan).
+1. **Bagikan → Unduh via SDM** dari TikTok/Instagram/Chrome/YouTube: muncul modal pilih Video / Audio MP3 / File dan kualitas, lalu unduh. (Bisa diubah jadi "Langsung unduh" di Pengaturan.)
 2. **Tombol +** di aplikasi: dialog "Unduhan baru" (tautan dari clipboard terisi otomatis).
-3. **Tombol cepat**: salin link → panel notifikasi → "Unduh clipboard" (tambahkan lewat ikon pensil di Pengaturan Cepat).
+3. **Browser SDM** (ikon globe): untuk video yang tidak bisa dibagikan linknya. Buka situsnya, putar videonya, ketuk "Unduh (N)" dan pilih. Video DRM tidak bisa.
+4. **Tombol cepat**: salin link → panel notifikasi → "Unduh clipboard" (tambahkan lewat ikon pensil di Pengaturan Cepat).
 
 ## Membangun APK
 Unggah isi folder ini ke repo GitHub → tab Actions → "Build APK" → pra-rilis `SDM-Android.apk` muncul di Releases.

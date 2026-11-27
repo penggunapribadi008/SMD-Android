@@ -1,0 +1,320 @@
+package app.sdm.android
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONTokener
+
+/** Calon unduhan yang ditemukan di halaman. type: "stream" (HLS/DASH), "file" (video langsung), "audio". */
+class Cand(val url: String, val type: String, val label: String)
+
+object Sniff {
+    private val BAD = listOf("doubleclick", "googlesyndication", "adservice", "/ads/", "analytics", "imasdk")
+    private val VIDEO = listOf(".mp4", ".webm", ".mkv", ".mov", ".m4v", ".flv", ".3gp")
+    private val AUDIO = listOf(".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac")
+
+    fun classify(url: String): String? {
+        if (!url.startsWith("http")) return null
+        val low = url.lowercase()
+        if (BAD.any { low.contains(it) }) return null
+        val path = low.substringBefore('?').substringBefore('#')
+        return when {
+            path.endsWith(".m3u8") || path.endsWith(".mpd") -> "stream"
+            VIDEO.any { path.endsWith(it) } -> "file"
+            AUDIO.any { path.endsWith(it) } -> "audio"
+            else -> null
+        }
+    }
+
+    fun typeText(c: Cand): String {
+        val path = c.url.substringBefore('?').lowercase()
+        return when {
+            path.endsWith(".m3u8") -> "Stream HLS"
+            path.endsWith(".mpd") -> "Stream DASH"
+            c.type == "audio" -> "Audio " + Fmt.typeLabel(path)
+            else -> "Video " + Fmt.typeLabel(path)
+        }
+    }
+}
+
+fun normalizeUrl(s: String): String {
+    val t = s.trim()
+    if (t.isEmpty()) return "https://www.google.com"
+    if (t.startsWith("http://") || t.startsWith("https://")) return t
+    if (t.contains(' ') || !t.contains('.')) return "https://www.google.com/search?q=" + Uri.encode(t)
+    return "https://$t"
+}
+
+private const val JS_FIND = "(function(){var o=[];function a(u){if(u&&/^https?:/.test(u)&&o.indexOf(u)<0)o.push(u)}" +
+    "document.querySelectorAll('video,audio,source').forEach(function(e){a(e.currentSrc);a(e.src)});" +
+    "return JSON.stringify(o)})()"
+
+/**
+ * Browser SDM: buka halaman, putar video, lalu unduh — untuk video yang tidak punya tombol Bagikan.
+ * Mendeteksi alamat media (HLS/DASH/MP4/MP3) dari lalu lintas halaman, seperti ekstensi IDM di PC.
+ */
+@Composable
+fun BrowserScreen(initial: String, onBack: () -> Unit) {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    val main = remember { Handler(Looper.getMainLooper()) }
+    var wv by remember { mutableStateOf<WebView?>(null) }
+    var addr by remember { mutableStateOf(if (initial.isBlank()) "" else initial) }
+    var pageUrl by remember { mutableStateOf(initial) }
+    var progress by remember { mutableStateOf(0) }
+    var canBack by remember { mutableStateOf(false) }
+    var canFwd by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(false) }
+    val found = remember { mutableStateListOf<Cand>() }
+
+    BackHandler {
+        val w = wv
+        if (w != null && w.canGoBack()) w.goBack() else onBack()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            try { wv?.stopLoading(); wv?.destroy() } catch (e: Exception) { }
+            wv = null
+        }
+    }
+    // video yang diputar lewat <video src=...> (bukan lewat jaringan yang terdeteksi)
+    LaunchedEffect(wv) {
+        while (true) {
+            delay(2500)
+            val w = wv ?: continue
+            w.evaluateJavascript(JS_FIND) { r ->
+                try {
+                    val s = JSONTokener(r ?: "").nextValue() as? String
+                    if (s != null) {
+                        val arr = JSONArray(s)
+                        for (i in 0 until arr.length()) {
+                            val u = arr.getString(i)
+                            val t = Sniff.classify(u) ?: if (u.startsWith("http")) "file" else null
+                            if (t != null && found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
+                        }
+                    }
+                } catch (e: Exception) { }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn("close", onBack, 40.dp)
+            Row(
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(4.dp)).background(p.side).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Ico("globe", p.mute, 16.dp)
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (addr.isEmpty()) T("Cari atau ketik alamat situs…", p.mute, 13f, maxLines = 1)
+                    BasicTextField(
+                        value = addr, onValueChange = { addr = it }, singleLine = true,
+                        textStyle = TextStyle(color = p.text, fontSize = 13.sp), cursorBrush = SolidColor(p.acc),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
+                        keyboardActions = KeyboardActions(onGo = { wv?.loadUrl(normalizeUrl(addr)) }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            IconBtn("refresh", { wv?.reload() }, 40.dp)
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(p.line)) {
+            if (progress in 1..99) Box(Modifier.fillMaxHeight().fillMaxWidth(progress / 100f).background(p.acc))
+        }
+
+        AndroidView(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            factory = { c ->
+                val w = WebView(c)
+                w.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                w.settings.javaScriptEnabled = true
+                w.settings.domStorageEnabled = true
+                w.settings.userAgentString = Http.UA
+                w.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+                w.webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                        val u = request?.url?.toString()
+                        if (u != null) {
+                            val t = Sniff.classify(u)
+                            if (t != null) {
+                                main.post {
+                                    if (found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
+                                }
+                            }
+                        }
+                        return null
+                    }
+
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val s = request?.url?.scheme ?: ""
+                        return !(s == "http" || s == "https")   // abaikan intent:, market:, dll.
+                    }
+
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        found.clear()
+                        if (url != null) { addr = url; pageUrl = url }
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        canBack = view?.canGoBack() ?: false
+                        canFwd = view?.canGoForward() ?: false
+                        if (url != null) { addr = url; pageUrl = url }
+                    }
+                }
+                w.webChromeClient = object : WebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, newProgress: Int) { progress = newProgress }
+                }
+                w.loadUrl(normalizeUrl(initial))
+                wv = w
+                w
+            },
+        )
+
+        Row(Modifier.fillMaxWidth().background(p.side).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn("back", { wv?.goBack() }, 40.dp, enabled = canBack)
+            IconBtn("forward", { wv?.goForward() }, 40.dp, enabled = canFwd)
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.height(40.dp).clip(RoundedCornerShape(6.dp)).background(if (found.isNotEmpty()) p.acc else p.card)
+                    .border(BorderStroke(1.dp, if (found.isNotEmpty()) p.acc else p.line), RoundedCornerShape(6.dp))
+                    .clickable { sheet = true }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val fg = if (found.isNotEmpty()) p.onAcc else p.text
+                Ico("download", fg, 18.dp)
+                Spacer(Modifier.width(8.dp))
+                T(if (found.isEmpty()) "Unduh" else "Unduh (" + found.size + ")", fg, 13f, FontWeight.SemiBold, 1)
+            }
+        }
+    }
+
+    if (sheet) {
+        BrowserSheet(pageUrl, found.toList(), onDismiss = { sheet = false }, onPick = { c, mode, h ->
+            val ref = pageUrl
+            if (c == null || c.type == "stream") {
+                Dl.add(ctx, c?.url ?: pageUrl, Kind.MEDIA, mode, h, ref)
+            } else {
+                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, h, ref)
+            }
+            Prefs.mode = mode
+            Prefs.height = h
+            Toast.makeText(ctx, "Unduhan dimulai", Toast.LENGTH_SHORT).show()
+            sheet = false
+        })
+    }
+}
+
+@Composable
+private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Unit, onPick: (Cand?, Mode, Int) -> Unit) {
+    val p = LocalPal.current
+    var audio by remember { mutableStateOf(Prefs.mode == Mode.AUDIO) }
+    var height by remember { mutableStateOf(Prefs.height) }
+    val hs = listOf(720, 1080, 0)
+    val shape = RoundedCornerShape(6.dp)
+    val mode = if (audio) Mode.AUDIO else Mode.VIDEO
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(16.dp).fillMaxWidth().clip(shape).background(p.card).border(BorderStroke(1.dp, p.line), shape).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            T("Unduh dari halaman ini", p.text, 16f, FontWeight.Bold)
+            T("Putar videonya dulu supaya terdeteksi, lalu pilih yang mau diunduh.", p.mute, 12f)
+            T("Jenis (untuk stream & halaman)", p.mute, 11f, FontWeight.SemiBold)
+            SegRow(listOf("Video", "Audio MP3"), if (audio) 1 else 0) { audio = it == 1 }
+            if (!audio) {
+                SegRow(listOf("720p", "1080p", "Maks"), hs.indexOf(height).coerceAtLeast(0)) { height = hs[it] }
+            }
+            Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CandRow("t-video", "Halaman ini (yt-dlp)", Dl.host(pageUrl) + " — cari video otomatis") { onPick(null, mode, height) }
+                for (c in list) {
+                    CandRow(if (c.type == "audio") "t-audio" else "t-video", c.label, Sniff.typeText(c) + " · " + Dl.host(c.url)) { onPick(c, mode, height) }
+                }
+                if (list.isEmpty()) T("Belum ada video terdeteksi di halaman ini.", p.mute, 12f, modifier = Modifier.padding(top = 4.dp))
+            }
+            T("Video berDRM (mis. layanan streaming berbayar) tidak bisa diunduh.", p.mute, 11f)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { DlgBtn("Tutup", false, onClick = onDismiss) }
+        }
+    }
+}
+
+@Composable
+private fun CandRow(icon: String, title: String, sub: String, onClick: () -> Unit) {
+    val p = LocalPal.current
+    val shape = RoundedCornerShape(4.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(p.fld).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Ico(icon, if (icon == "t-audio") Color(0xFF14B8A6) else Color(0xFFEC4899), 26.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(title, p.text, 13f, FontWeight.SemiBold, 1)
+            T(sub, p.mute, 11.5f, maxLines = 1)
+        }
+        Spacer(Modifier.width(8.dp))
+        Ico("download", p.acc, 18.dp)
+    }
+}

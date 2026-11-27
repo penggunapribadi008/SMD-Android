@@ -1,6 +1,7 @@
 package app.sdm.android
 
 import android.content.Context
+import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.IOException
@@ -43,7 +44,10 @@ object Http {
     const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
     /** Buka koneksi dan ikuti redirect secara manual (termasuk http <-> https yang tidak diikuti otomatis). */
-    fun open(start: String, range: String?, track: ((HttpURLConnection) -> Unit)? = null): HttpURLConnection {
+    fun cookieFor(url: String): String? =
+        try { CookieManager.getInstance().getCookie(url) } catch (e: Exception) { null }
+
+    fun open(start: String, range: String?, ref: String = "", track: ((HttpURLConnection) -> Unit)? = null): HttpURLConnection {
         var u = start
         for (hop in 0..8) {
             val c = URL(u).openConnection() as HttpURLConnection
@@ -55,6 +59,11 @@ object Http {
             c.setRequestProperty("Accept", "*/*")
             c.setRequestProperty("Accept-Encoding", "identity")
             if (range != null) c.setRequestProperty("Range", range)
+            if (ref.isNotEmpty()) {   // unduhan dari browser SDM: kirim Referer + cookie seperti browser
+                c.setRequestProperty("Referer", ref)
+                val ck = cookieFor(u)
+                if (!ck.isNullOrEmpty()) c.setRequestProperty("Cookie", ck)
+            }
             if (track != null) track(c)
             val code = c.responseCode
             if (code in 300..399 && code != 304) {
@@ -96,13 +105,13 @@ object Probe {
     }
 
     /** Periksa tautan: nama, ukuran, dukungan unduh bertahap (Range). Melempar NotFileException bila itu halaman web. */
-    fun run(url: String, track: ((HttpURLConnection) -> Unit)? = null): Meta {
-        var c = Http.open(url, "bytes=0-0", track)
+    fun run(url: String, ref: String = "", track: ((HttpURLConnection) -> Unit)? = null): Meta {
+        var c = Http.open(url, "bytes=0-0", ref, track)
         try {
             var code = c.responseCode
             if (code >= 400) {
                 c.disconnect()
-                c = Http.open(url, null, track)
+                c = Http.open(url, null, ref, track)
                 code = c.responseCode
             }
             if (code >= 400) throw HttpException(code)
@@ -189,7 +198,7 @@ class Fetcher(private val ctx: Context, private val item: Item, private val cb: 
 
     fun run(): Done {
         val part = Storage.partFile(ctx, item.id)
-        val m = Probe.run(item.url) { c -> track(c) }
+        val m = Probe.run(item.url, item.ref) { c -> track(c) }
         if (stopped) throw StoppedException()
         cb.meta(m.name, m.size)
 
@@ -272,7 +281,7 @@ class Fetcher(private val ctx: Context, private val item: Item, private val cb: 
 
     private fun pull(s: Seg, m: Meta, raf: RandomAccessFile) {
         val range = if (m.ranges) "bytes=" + s.pos + "-" + (if (s.end >= 0L) s.end.toString() else "") else null
-        val c = Http.open(m.url, range) { x -> track(x) }
+        val c = Http.open(m.url, range, item.ref) { x -> track(x) }
         try {
             val code = c.responseCode
             if (code >= 400) throw HttpException(code)

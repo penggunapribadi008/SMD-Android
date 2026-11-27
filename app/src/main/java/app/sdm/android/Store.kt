@@ -84,7 +84,7 @@ object Store {
         .put("kind", i.kind.name).put("mode", i.mode.name).put("height", i.height)
         .put("st", i.st.name).put("progress", i.progress.toDouble()).put("done", i.done).put("size", i.size)
         .put("note", i.note).put("uri", i.uri ?: JSONObject.NULL).put("time", i.time)
-        .put("segs", i.segs).put("cat", i.cat)
+        .put("segs", i.segs).put("cat", i.cat).put("ref", i.ref)
 
     private fun fromJson(o: JSONObject): Item {
         // kompatibel dengan build lama (kunci "title", tanpa kind/size/cat)
@@ -104,6 +104,7 @@ object Store {
             time = o.optLong("time", System.currentTimeMillis()),
             segs = o.optString("segs", ""),
             cat = o.optString("cat", Fmt.category(name)),
+            ref = o.optString("ref", ""),
         )
     }
 }
@@ -126,6 +127,8 @@ object Prefs {
         set(v) { field = v; put { putInt("limit", v) } }
     var lastUpdate: Long = 0L
         set(v) { field = v; put { putLong("lastUpdate", v) } }
+    var askShare: Boolean = true    // tanya jenis & kualitas saat Bagikan
+        set(v) { field = v; put { putBoolean("askShare", v) } }
     var lastClip: String = ""
 
     private fun put(f: SharedPreferences.Editor.() -> Unit) {
@@ -145,5 +148,6 @@ object Prefs {
         parallel = sp.getInt("parallel", 2)
         limitKB = sp.getInt("limit", 0)
         lastUpdate = sp.getLong("lastUpdate", 0L)
+        askShare = sp.getBoolean("askShare", true)
     }
 }

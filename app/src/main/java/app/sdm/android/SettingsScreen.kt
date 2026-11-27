@@ -97,7 +97,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 ) { Prefs.limitKB = limits[it] }
             }
             Group("Video & audio") {
-                Label("Jenis bawaan (Bagikan & tombol cepat)")
+                Label("Saat Bagikan → Unduh via SDM")
+                SegRow(listOf("Tanya jenis & kualitas", "Langsung unduh"), if (Prefs.askShare) 0 else 1) { Prefs.askShare = it == 0 }
+                Label("Jenis bawaan")
                 SegRow(listOf("Video", "Audio MP3"), if (Prefs.mode == Mode.AUDIO) 1 else 0) { Prefs.mode = if (it == 1) Mode.AUDIO else Mode.VIDEO }
                 Label("Kualitas video bawaan")
                 SegRow(listOf("720p", "1080p", "Maks"), heights.indexOf(Prefs.height).coerceAtLeast(0)) { Prefs.height = heights[it] }

@@ -60,6 +60,11 @@ object Downloader {
         req.addOption("--socket-timeout", "30")
         req.addOption("--retries", "5")
         req.addOption("--fragment-retries", "5")
+        if (item.ref.isNotEmpty()) {   // datang dari browser SDM: Referer + cookie halaman
+            req.addOption("--referer", item.ref)
+            val ck = Http.cookieFor(item.url) ?: Http.cookieFor(item.ref)
+            if (!ck.isNullOrEmpty()) req.addOption("--add-header", "Cookie:" + ck)
+        }
         if (item.mode == Mode.AUDIO) {
             req.addOption("-f", "ba/b")
             req.addOption("-x")

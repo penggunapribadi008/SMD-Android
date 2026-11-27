@@ -30,6 +30,7 @@ data class Item(
     val time: Long,
     val segs: String,
     val cat: String,
+    val ref: String = "",      // halaman asal (Referer) bila datang dari browser SDM
 )
 
 /** Format tampilan, kategori, dan ikon jenis file: disamakan dengan versi PC. */
