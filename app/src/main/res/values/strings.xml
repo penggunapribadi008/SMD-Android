@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Smart Download Manager</string>
+    <string name="share_label">Unduh via SDM</string>
+    <string name="tile_label">Unduh clipboard</string>
+</resources>
