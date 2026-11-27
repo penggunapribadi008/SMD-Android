@@ -1,72 +1,65 @@
 package app.sdm.android
 
-import android.content.ContentValues
 import android.content.Context
-import android.provider.MediaStore
-import android.webkit.MimeTypeMap
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
-import kotlinx.coroutines.ensureActive
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.coroutines.coroutineContext
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
-/** Pembungkus yt-dlp (untuk YouTube/TikTok/Instagram dsb.) + cadangan unduh langsung untuk file biasa. */
+/** Pembungkus yt-dlp untuk situs video (YouTube, TikTok, Instagram, dll.). File biasa lewat Fetcher. */
 object Downloader {
     private var ready = false
 
     @Synchronized
     fun ensureInit(ctx: Context) {
         if (ready) return
-        YoutubeDL.getInstance().init(ctx)
-        FFmpeg.getInstance().init(ctx)
+        try {
+            YoutubeDL.getInstance().init(ctx)
+            FFmpeg.getInstance().init(ctx)
+        } catch (e: Exception) {
+            throw IllegalStateException("Mesin video (yt-dlp) gagal dimulai: " + (e.message ?: e.javaClass.simpleName), e)
+        }
         ready = true
     }
 
     /** Perbarui yt-dlp (situs sering berubah; mesin lama = gagal). */
     fun update(ctx: Context): String {
-        ensureInit(ctx)
         return try {
+            ensureInit(ctx)
             val r = YoutubeDL.getInstance().updateYoutubeDL(ctx)
+            Prefs.lastUpdate = System.currentTimeMillis()
             "Mesin unduh: " + (r?.toString() ?: "sudah terbaru")
         } catch (e: Exception) {
+            // coba lagi nanti (±6 jam), jangan setiap unduhan
+            Prefs.lastUpdate = System.currentTimeMillis() - 6L * 3600_000L
             "Gagal memperbarui: " + (e.message ?: "").take(120)
         }
     }
 
     fun cancel(id: String) {
-        try { YoutubeDL.getInstance().destroyProcessById(id) } catch (_: Exception) {}
+        try { YoutubeDL.getInstance().destroyProcessById(id) } catch (e: Exception) { }
     }
 
-    class Result(val name: String, val uri: String)
-
-    suspend fun run(ctx: Context, item: Item, onProgress: (Float, String) -> Unit): Result {
+    /** @return file hasil unduhan (di folder sementara). Folder dibiarkan bila dijeda supaya bisa dilanjutkan. */
+    fun run(ctx: Context, item: Item, onProgress: (Float, String) -> Unit): File {
         ensureInit(ctx)
-        val dir = File(ctx.cacheDir, "dl/${item.id}").apply { deleteRecursively(); mkdirs() }
-        try {
-            val file = try {
-                viaYtDlp(item, dir, onProgress)
-            } catch (e: Exception) {
-                coroutineContext.ensureActive()
-                if (looksLikeFile(item.url) || (e.message ?: "").contains("Unsupported URL")) {
-                    onProgress(0f, "Mengunduh langsung")
-                    direct(item.url, dir, onProgress)
-                } else throw e
-            }
-            val uri = saveToDownloads(ctx, file)
-            return Result(file.name, uri)
-        } finally {
-            dir.deleteRecursively()
+        // yt-dlp bawaan library cepat usang: perbarui otomatis paling sering tiap 12 jam
+        if (System.currentTimeMillis() - Prefs.lastUpdate > 12L * 3600_000L) {
+            onProgress(0f, "Memperbarui mesin unduh…")
+            update(ctx)
         }
-    }
-
-    private fun viaYtDlp(item: Item, dir: File, onProgress: (Float, String) -> Unit): File {
+        val dir = Storage.ytDir(ctx, item.id)
+        dir.mkdirs()
         val req = YoutubeDLRequest(item.url)
         req.addOption("-o", dir.absolutePath + "/%(title).120B [%(id)s].%(ext)s")
         req.addOption("--no-playlist")
         req.addOption("--no-mtime")
+        req.addOption("--socket-timeout", "30")
+        req.addOption("--retries", "5")
+        req.addOption("--fragment-retries", "5")
         if (item.mode == Mode.AUDIO) {
             req.addOption("-f", "ba/b")
             req.addOption("-x")
@@ -74,85 +67,44 @@ object Downloader {
             req.addOption("--audio-quality", "0")
         } else {
             req.addOption("-f", "bv*+ba/b")
-            val h = Prefs.height
+            val h = item.height
             req.addOption("-S", if (h > 0) "res:$h,ext:mp4:m4a" else "ext:mp4:m4a")
             req.addOption("--merge-output-format", "mp4")
         }
+        onProgress(0f, "Menghubungi situs…")
         YoutubeDL.getInstance().execute(req, item.id) { p, _, line ->
-            onProgress(if (p < 0) 0f else p / 100f, line.take(80))
+            onProgress(if (p < 0f) 0f else p / 100f, line.take(120))
         }
-        return biggest(dir) ?: error("Tidak ada file hasil unduhan")
+        return biggest(dir) ?: throw IllegalStateException("Tidak ada file hasil unduhan")
     }
 
     private fun biggest(dir: File): File? =
         dir.listFiles { f -> f.isFile && !f.name.endsWith(".part") && !f.name.endsWith(".ytdl") && !f.name.endsWith(".temp") }
             ?.maxByOrNull { it.length() }
+}
 
-    private fun looksLikeFile(url: String): Boolean {
-        val path = url.substringBefore('?').substringBefore('#').lowercase()
-        return Regex("""\.[a-z0-9]{2,5}$""").containsMatchIn(path) && !path.endsWith(".html") && !path.endsWith(".php") && !path.endsWith(".htm")
-    }
-
-    private suspend fun direct(url: String, dir: File, onProgress: (Float, String) -> Unit): File {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 20000
-        c.readTimeout = 30000
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36")
-        c.instanceFollowRedirects = true
-        if (c.responseCode !in 200..299) error("Server menjawab HTTP ${c.responseCode}")
-        val type = c.contentType ?: ""
-        if (type.startsWith("text/html")) error("Link ini halaman web, bukan file/video yang bisa diunduh")
-        var name = Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""").find(c.getHeaderField("Content-Disposition") ?: "")?.groupValues?.get(1)
-        if (name.isNullOrBlank()) name = java.net.URLDecoder.decode(url.substringBefore('?').substringAfterLast('/'), "UTF-8")
-        if (name.isBlank()) name = "unduhan"
-        name = name.replace(Regex("""[\\/:*?"<>|]"""), "_")
-        val out = File(dir, name)
-        val total = c.contentLengthLong
-        var got = 0L
-        c.inputStream.use { ins ->
-            out.outputStream().use { o ->
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    coroutineContext.ensureActive()
-                    val n = ins.read(buf)
-                    if (n < 0) break
-                    o.write(buf, 0, n)
-                    got += n
-                    if (total > 0) onProgress(got.toFloat() / total, "${got / 1024 / 1024} MB")
-                }
+/** Ubah galat teknis menjadi kalimat yang berguna. */
+object Errors {
+    fun friendly(e: Throwable): String {
+        val m = e.message ?: ""
+        val low = m.lowercase()
+        val detail = m.lines().lastOrNull { it.isNotBlank() }?.take(160) ?: ""
+        if (e is HttpException) {
+            return when (e.code) {
+                401 -> "Perlu login (HTTP 401)"
+                403 -> "Akses ditolak oleh server (HTTP 403)"
+                404 -> "File tidak ditemukan (HTTP 404)"
+                410 -> "Tautan sudah kedaluwarsa (HTTP 410)"
+                429 -> "Terlalu banyak permintaan, coba lagi nanti (HTTP 429)"
+                in 500..599 -> "Server bermasalah (HTTP ${e.code})"
+                else -> "Server menjawab HTTP ${e.code}"
             }
         }
-        return out
-    }
-
-    /** Simpan ke Download/SDM lewat MediaStore (tidak butuh izin penyimpanan di Android 10+). */
-    private fun saveToDownloads(ctx: Context, f: File): String {
-        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
-        val cr = ctx.contentResolver
-        val v = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, f.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/SDM")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("Tidak bisa membuat file di Download")
-        try {
-            cr.openOutputStream(uri)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
-        } catch (e: Exception) {
-            cr.delete(uri, null, null)
-            throw e
-        }
-        v.clear()
-        v.put(MediaStore.MediaColumns.IS_PENDING, 0)
-        cr.update(uri, v, null, null)
-        return uri.toString()
-    }
-
-    /** Ubah pesan galat yt-dlp yang panjang menjadi kalimat yang berguna. */
-    fun friendly(msg: String?): String {
-        val m = msg ?: ""
-        val low = m.lowercase()
-        val detail = m.lines().lastOrNull { it.isNotBlank() }?.take(140) ?: ""
+        if (e is UnknownHostException) return "Tidak ada koneksi internet atau alamat situs tidak ditemukan"
+        if (e is SocketTimeoutException) return "Koneksi timeout, coba lagi"
+        if (e is SSLException) return "Koneksi aman (SSL) gagal: " + m.take(100)
+        if (e is NotFileException) return m
+        if ("no space left" in low || "enospc" in low) return "Penyimpanan HP penuh"
         val head = when {
             "unsupported url" in low -> "Link ini bukan video/file yang bisa diunduh"
             "sign in" in low || "not a bot" in low || "login" in low -> "Situs meminta login/verifikasi (coba Perbarui mesin di Pengaturan)"
@@ -160,6 +112,7 @@ object Downloader {
             "unable to resolve" in low || "network" in low || "timed out" in low -> "Koneksi bermasalah"
             "requested format" in low -> "Format yang diminta tidak tersedia (coba Perbarui mesin)"
             "http error 403" in low || "http error 429" in low -> "Situs menolak permintaan (coba lagi nanti atau Perbarui mesin)"
+            "yt-dlp" in low && "gagal dimulai" in low -> "Mesin video gagal dimulai"
             else -> "Gagal mengunduh"
         }
         return if (detail.isNotBlank()) "$head — $detail" else head

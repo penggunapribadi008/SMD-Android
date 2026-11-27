@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Sdm" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/sdm_bg</item>
+        <item name="android:navigationBarColor">@color/sdm_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">@color/sdm_bg</item>
+    </style>
+    <style name="Theme.Sdm.Overlay" parent="android:Theme.Translucent.NoTitleBar" />
+</resources>

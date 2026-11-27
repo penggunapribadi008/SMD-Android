@@ -1,23 +1,23 @@
-# Smart Download Manager — Android (build 0.1.0, BELUM DIKOMPILASI)
+# Smart Download Manager — Android (build 0.2.0)
 
-Aplikasi mandiri (Kotlin) untuk mengunduh langsung ke HP dari TikTok, Instagram, YouTube, dan link biasa.
-Mesin: yt-dlp + ffmpeg di dalam aplikasi (pustaka `youtubedl-android`). File disimpan di `Download/SDM`.
+Versi Android dari Smart Download Manager (versi Windows: https://github.com/penggunapribadi008/Smart-Download-Manager).
+Tampilan, palet warna, ikon, dan nama kategori disamakan dengan versi PC.
+
+## Fitur
+- **File biasa** (zip, apk, pdf, dll.): mesin unduh sendiri — beberapa koneksi sekaligus (1–8), jeda/lanjut, ulang otomatis, batas kecepatan.
+- **Situs video** (YouTube, TikTok, Instagram, dll.): yt-dlp + ffmpeg di dalam aplikasi, diperbarui otomatis tiap 12 jam.
+- File disimpan ke `Download/SDM/<Kategori>` (Compressed, Program, Video, Music, Document).
+- Sidebar PUSAT/KATEGORI (geser dari kiri), pencarian, filter tanggal, urut, pil status, menu titik tiga, pilih banyak (tekan lama), tema terang/gelap/ikut sistem.
 
 ## Cara memakai
-1. **Bagikan → Unduh via SDM**: di TikTok/Instagram/Chrome ketuk Bagikan, pilih "Unduh via SDM".
-   YouTube: titik tiga → Bagikan → "Unduh via SDM". Tidak ada layar tambahan, unduhan langsung jalan.
-   Tips: pin "Unduh via SDM" di baris atas menu Bagikan (tekan lama ikonnya → Pin).
-2. **Tombol cepat**: salin link, tarik panel notifikasi, ketuk "Unduh clipboard"
-   (tambahkan lewat ikon pensil di panel Pengaturan Cepat).
-3. **Di dalam aplikasi**: tempel link, atau ketuk banner "Link di clipboard".
-
-Pilihan Video / Audio MP3 / kualitas (720p, 1080p, Maks) ada di layar utama dan dipakai oleh semua cara di atas.
+1. **Bagikan → Unduh via SDM** dari TikTok/Instagram/Chrome/YouTube (langsung jalan).
+2. **Tombol +** di aplikasi: dialog "Unduhan baru" (tautan dari clipboard terisi otomatis).
+3. **Tombol cepat**: salin link → panel notifikasi → "Unduh clipboard" (tambahkan lewat ikon pensil di Pengaturan Cepat).
 
 ## Membangun APK
-1. Buat repo GitHub baru, unggah isi folder ini.
-2. Tab Actions → "Build APK" → unduh artefak `SDM-Android-debug-apk` → pasang `app-debug.apk`.
+Unggah isi folder ini ke repo GitHub → tab Actions → "Build APK" → pra-rilis `SDM-Android.apk` muncul di Releases.
 
 ## Catatan
-- Kode ditulis tanpa kompilasi. Jika build gagal, kirim log galatnya.
-- Nama kelas `youtubedl-android` (versi 0.17.2) dan `updateYoutubeDL(ctx)` perlu dicek jika ada galat kompilasi.
-- Jika YouTube gagal: ketuk "Perbarui mesin unduh" (yt-dlp sering berubah).
+- Mesin unduh file (Fetcher) sudah diuji pada JVM terhadap server lokal (multi-koneksi, redirect, tanpa Range, jeda/lanjut, HTML, 404; hash file cocok).
+- Tampilan (Compose) belum pernah dikompilasi penulisnya. Jika build gagal, kirim log galatnya.
+- `tools/make_assets.py` membuat ulang ikon vektor dan ikon launcher dari aset PC.
