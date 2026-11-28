@@ -322,7 +322,7 @@ private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit, openBrows
                                             St.RUNNING -> Dl.pause(ctx, d.id)
                                             St.DONE -> openFolder(ctx)
                                             St.FAILED ->
-                                                if (d.note.startsWith(Errors.NEED_BROWSER)) openBrowserWith(ctx, d.url) else Dl.resume(ctx, d.id)
+                                                if (Errors.needsBrowser(d.note)) openBrowserWith(ctx, d.url) else Dl.resume(ctx, d.id)
                                             else -> Dl.resume(ctx, d.id)
                                         }
                                     },
@@ -574,7 +574,7 @@ private fun DlRow(d: Item, selected: Boolean, onTap: () -> Unit, onLong: () -> U
     val quick = when (d.st) {
         St.RUNNING -> "pause"
         St.DONE -> "folder"
-        St.FAILED -> if (d.note.startsWith(Errors.NEED_BROWSER)) "globe" else "play"
+        St.FAILED -> if (Errors.needsBrowser(d.note)) "globe" else "play"
         else -> "play"
     }
     var open by remember { mutableStateOf(false) }

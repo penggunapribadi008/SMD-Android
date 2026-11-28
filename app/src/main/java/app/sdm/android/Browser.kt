@@ -101,8 +101,8 @@ object Sniff {
         return when {
             path.endsWith(".m3u8") -> "Stream HLS"
             path.endsWith(".mpd") -> "Stream DASH"
-            c.type == "audio" -> "Audio " + Fmt.typeLabel(path)
-            else -> "Video " + Fmt.typeLabel(path)
+            c.type == "audio" -> if (Fmt.typeLabel(path) == "—") "Audio" else "Audio " + Fmt.typeLabel(path)
+            else -> if (Fmt.typeLabel(path) == "—") "Video" else "Video " + Fmt.typeLabel(path)
         }
     }
 }
@@ -245,7 +245,7 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
                 // tombol unduh di situs (zip, apk, pdf, dll.) diambil alih SDM, lengkap dengan Referer + cookie halaman
                 w.setDownloadListener(DownloadListener { u, _, _, _, _ ->
                     if (u.startsWith("http")) {
-                        Dl.add(c, u, Kind.FILE, Mode.VIDEO, Prefs.height, pageUrl)
+                        Dl.add(c, u, Kind.FILE, Mode.VIDEO, Prefs.height, pageUrl, Prefs.abr, initial)
                         Toast.makeText(c, "Unduhan dimulai di SDM", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(c, "Jenis unduhan ini belum didukung", Toast.LENGTH_LONG).show()
@@ -289,9 +289,9 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
         BrowserSheet(pageUrl, found.toList(), onDismiss = { sheet = false }, onPick = { c, mode, h, a ->
             val ref = pageUrl
             if (c == null || c.type == "stream") {
-                Dl.add(ctx, c?.url ?: pageUrl, Kind.MEDIA, mode, h, ref, a)
+                Dl.add(ctx, c?.url ?: pageUrl, Kind.MEDIA, mode, h, ref, a, initial)
             } else {
-                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, h, ref, a)
+                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, h, ref, a, initial)
             }
             Prefs.mode = mode
             Prefs.height = h
@@ -317,18 +317,20 @@ private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Uni
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             T("Unduh dari halaman ini", p.text, 16f, FontWeight.Bold)
-            T("Putar videonya dulu supaya terdeteksi, lalu pilih yang mau diunduh. Tombol unduh di situs (zip, apk, pdf, dll.) otomatis diambil SDM.", p.mute, 12f)
+            T("Putar video untuk mendeteksi", p.mute, 12f)
             MediaChoice(audio, { audio = it }, height, { height = it }, abr, { abr = it })
             Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (c in list) {
                     CandRow(if (c.type == "audio") "t-audio" else "t-video", c.label, Sniff.typeText(c) + " · " + Dl.host(c.url)) { onPick(c, mode, height, abr) }
                 }
                 if (list.isEmpty()) {
-                    T("Belum ada video terdeteksi. Tutup ini, ketuk tombol play di video, tunggu beberapa detik sampai muncul bar \"Video terdeteksi\".", p.text, 12f, modifier = Modifier.padding(vertical = 4.dp))
+                    T("Belum ada video terdeteksi. Tutup, putar videonya, lalu buka lagi.", p.text, 12f, modifier = Modifier.padding(vertical = 4.dp))
                 }
-                CandRow("t-video", "Halaman ini (yt-dlp)", "Hanya untuk situs yang dikenal yt-dlp; di situs lain biasanya gagal") { onPick(null, mode, height, abr) }
+                // opsi halaman hanya untuk situs video yang pasti dikenal yt-dlp (YouTube, TikTok, dll.)
+                if (Dl.isMediaUrl(pageUrl)) {
+                    CandRow("t-video", "Halaman ini", Dl.host(pageUrl)) { onPick(null, mode, height, abr) }
+                }
             }
-            T("Video berDRM (mis. layanan streaming berbayar) tidak bisa diunduh.", p.mute, 11f)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { DlgBtn("Tutup", false, onClick = onDismiss) }
         }
     }

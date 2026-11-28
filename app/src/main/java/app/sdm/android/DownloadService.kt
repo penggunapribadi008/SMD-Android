@@ -149,6 +149,7 @@ class DownloadService : Service() {
             }
             Storage.clean(applicationContext, id)
             notifyDone(out.name, uri)
+            clearFailedFor(item)
         } catch (e: Exception) {
             if (t.wish != 0 || e is StoppedException || e is InterruptedException) {
                 if (t.wish == 0) t.wish = 1
@@ -159,6 +160,16 @@ class DownloadService : Service() {
                 notifyFailed(Store.get(id)?.name ?: item.name, msg)
             }
         }
+    }
+
+    /** Setelah berhasil, buang item gagal dari tautan/halaman yang sama (mis. alamat halaman yang tadi gagal). */
+    private fun clearFailedFor(done: Item) {
+        val urls = setOf(done.url, done.ref, done.origin).filter { it.isNotEmpty() }
+        val pageHost = Fmt.hostOf(if (done.ref.isNotEmpty()) done.ref else done.url)
+        val ids = Store.items
+            .filter { f -> f.st == St.FAILED && (f.url in urls || (Errors.needsBrowser(f.note) && Fmt.hostOf(f.url) == pageHost)) }
+            .map { it.id }
+        if (ids.isNotEmpty()) Dl.delete(applicationContext, ids, false)
     }
 
     private fun runFile(t: Task, item: Item): Out {

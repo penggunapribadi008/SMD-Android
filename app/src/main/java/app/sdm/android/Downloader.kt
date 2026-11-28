@@ -90,7 +90,10 @@ object Downloader {
 
 /** Ubah galat teknis menjadi kalimat yang berguna. */
 object Errors {
-    const val NEED_BROWSER = "Halaman ini perlu dibuka di browser SDM"
+    const val NEED_BROWSER = "Ketuk icon browser disamping, lalu putar video"
+
+    /** Juga mengenali pesan versi lama yang tersimpan di daftar. */
+    fun needsBrowser(note: String): Boolean = note.startsWith(NEED_BROWSER) || note.startsWith("Halaman ini perlu dibuka")
 
     fun friendly(e: Throwable): String {
         val m = e.message ?: ""
@@ -112,7 +115,7 @@ object Errors {
         if (e is SSLException) return "Koneksi aman (SSL) gagal: " + m.take(100)
         if (e is NotFileException) return m
         if ("no space left" in low || "enospc" in low) return "Penyimpanan HP penuh"
-        if ("unsupported url" in low) return NEED_BROWSER + " — ketuk ikon globe, lalu tekan tombol unduh/putar di halaman itu."
+        if ("unsupported url" in low) return NEED_BROWSER
         val head = when {
             "sign in" in low || "not a bot" in low || "login" in low -> "Situs meminta login/verifikasi (coba Perbarui mesin di Pengaturan)"
             "private" in low -> "Video bersifat pribadi"

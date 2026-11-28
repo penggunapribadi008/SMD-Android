@@ -32,6 +32,7 @@ data class Item(
     val cat: String,
     val ref: String = "",      // halaman asal (Referer) bila datang dari browser SDM
     val abr: Int = 192,        // bitrate audio (kbps) untuk unduhan Audio
+    val origin: String = "",   // tautan awal yang dibuka di browser SDM (untuk membersihkan item gagalnya)
 )
 
 /** Format tampilan, kategori, dan ikon jenis file: disamakan dengan versi PC. */

@@ -115,7 +115,6 @@ fun MediaChoice(
     if (audio) {
         T("Kualitas audio (bitrate)", p.mute, 11f, FontWeight.SemiBold)
         SegRow(ABRS.map { "$it kbps" }, ABRS.indexOf(abr).coerceAtLeast(0)) { onAbr(ABRS[it]) }
-        T("Hasil MP3. Bitrate tertinggi tetap dibatasi kualitas asli dari situsnya.", p.mute, 11f)
     } else {
         T("Kualitas video", p.mute, 11f, FontWeight.SemiBold)
         SegRow(listOf("720p", "1080p", "Maks"), HEIGHTS.indexOf(height).coerceAtLeast(0)) { onHeight(HEIGHTS[it]) }

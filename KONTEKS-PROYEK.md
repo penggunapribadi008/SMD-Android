@@ -50,6 +50,12 @@ Versi saat ini: 0.4.0 (versionCode 4).
   4. Pop-up (heads-up) "Unduhan dimulai" seperti Chrome (channel baru sdm_events, importance tinggi, tanpa suara, hilang 5 detik); selesai/gagal juga memakai channel itu.
   Belum bisa: video yang hanya berupa blob/MSE tanpa alamat media yang terlihat, atau di iframe lintas-origin tanpa permintaan Range/ekstensi. Jika video Rama masih tak terdeteksi, perlu tahu alamat videonya (minta Rama membuka halaman, putar, dan melaporkan apa yang tampil di daftar deteksi).
 
+- 2026-11-28 (lanjutan 0.4.0): Rama konfirmasi deteksi video di Browser SDM sudah bekerja (video terdeteksi + opsi halaman). Perubahan teks/perilaku yang diminta:
+  1. Dihapus: deskripsi bitrate ("Hasil MP3. Bitrate tertinggi…") dan peringatan DRM di dialog unduh browser. Teks dialog browser kini hanya "Putar video untuk mendeteksi".
+  2. Pesan item gagal (halaman butuh browser) kini: "Ketuk icon browser disamping, lalu putar video" (Errors.NEED_BROWSER; Errors.needsBrowser juga mengenali pesan lama).
+  3. Opsi "Halaman ini (yt-dlp)" dihapus dari dialog browser, kecuali halaman dari situs yang dikenal yt-dlp (Dl.isMediaUrl: YouTube, TikTok, dll.).
+  4. Setelah satu unduhan berhasil, item GAGAL dari tautan/halaman yang sama dibuang otomatis (Item.origin = tautan awal yang dibuka di browser, Item.ref = halaman; plus item gagal "butuh browser" dengan host halaman yang sama). File tidak dihapus.
+
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.
 - Jika build GitHub Actions gagal: kirim log galatnya ke Claude.

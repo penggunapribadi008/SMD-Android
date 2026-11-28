@@ -51,7 +51,7 @@ object Dl {
     } catch (e: Exception) { null }
 
     /** Tambah unduhan baru dan langsung jalan. Bila tautan yang sama masih aktif/dijeda, dilanjutkan saja. */
-    fun add(ctx: Context, url: String, kind: Kind, mode: Mode, height: Int, ref: String = "", abr: Int = Prefs.abr): Item {
+    fun add(ctx: Context, url: String, kind: Kind, mode: Mode, height: Int, ref: String = "", abr: Int = Prefs.abr, origin: String = ""): Item {
         val same = Store.items.firstOrNull { it.url == url && it.st != St.DONE }
         if (same != null) {
             if (same.st == St.RUNNING || same.st == St.QUEUED) return same
@@ -69,7 +69,7 @@ object Dl {
         val item = Item(
             id = UUID.randomUUID().toString(), url = url, name = name, host = host(url), kind = kind, mode = mode,
             height = height, st = St.QUEUED, progress = 0f, done = 0L, size = 0L, speed = 0L, note = "Menunggu",
-            uri = null, time = System.currentTimeMillis(), segs = "", cat = cat, ref = ref, abr = abr,
+            uri = null, time = System.currentTimeMillis(), segs = "", cat = cat, ref = ref, abr = abr, origin = origin,
         )
         Store.add(item)
         act(ctx, ACTION_RUN, item.id)
