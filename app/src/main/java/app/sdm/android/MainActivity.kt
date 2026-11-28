@@ -126,6 +126,7 @@ private fun AppRoot(resumeTick: Int, browse: String?, onBrowseConsumed: () -> Un
                     onBrowseConsumed()
                 }
             }
+            UpdateHost()
             if (screen == "settings") {
                 BackHandler { screen = "home" }
                 SettingsScreen(onBack = { screen = "home" })
@@ -161,6 +162,12 @@ private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit, openBrows
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    LaunchedEffect(Unit) {
+        if (Prefs.autoUpdate && System.currentTimeMillis() - Prefs.lastCheck > 6L * 3600_000L) {
+            Prefs.lastCheck = System.currentTimeMillis()
+            Updater.check(ctx, false)
+        }
+    }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -493,6 +500,8 @@ private fun NavItem(icon: String, label: String, count: Int, on: Boolean, onClic
 @Composable
 private fun Sidebar(all: List<Item>, lib: String, cat: String, onLib: (String) -> Unit, onCat: (String) -> Unit) {
     val p = LocalPal.current
+    val ctx = LocalContext.current
+    val version = remember { Updater.current(ctx) }
     val total = all.filter { it.st == St.DONE }.sumOf { it.size }
     Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = 16.dp)) {
         SectionLabel("PUSAT")
@@ -520,6 +529,8 @@ private fun Sidebar(all: List<Item>, lib: String, cat: String, onLib: (String) -
                 T(if (total > 0L) Fmt.size(total) else "—", p.text, 16f, FontWeight.SemiBold, 1)
             }
         }
+        Spacer(Modifier.height(12.dp))
+        T("v$version", p.mute, 11.5f, modifier = Modifier.fillMaxWidth(), align = TextAlign.Center)
     }
 }
 

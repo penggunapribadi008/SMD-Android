@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Ganti angka ini untuk merilis versi baru; versionCode dihitung otomatis (1.2.3 -> 10203).
+val appVersion = "1.0.0"
+val appVersionCode = appVersion.split('.').map { it.toInt() }.let { it[0] * 10000 + it[1] * 100 + it[2] }
+
 android {
     namespace = "app.sdm.android"
     compileSdk = 34
@@ -12,8 +16,10 @@ android {
         applicationId = "app.sdm.android"
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = appVersionCode
+        versionName = appVersion
+        // repo tempat rilis diambil untuk auto update; diisi otomatis saat build di GitHub Actions
+        resValue("string", "update_repo", System.getenv("GITHUB_REPOSITORY") ?: "")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -47,7 +53,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        resValues = true
+    }
     packaging {
         // yt-dlp/python/ffmpeg dibundel sebagai pustaka native dan harus diekstrak ke disk
         jniLibs { useLegacyPackaging = true }

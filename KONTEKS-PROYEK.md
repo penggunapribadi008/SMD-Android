@@ -5,7 +5,7 @@ Pemilik: Rama. Diperbarui Claude tiap chat baru; unggah file ini di awal chat su
 ## Ringkasan
 Versi Android dari Smart Download Manager (app PC: Rust + Slint, repo penggunapribadi008/Smart-Download-Manager, file konteks PC ada di repo itu).
 Stack: Kotlin + Jetpack Compose, minSdk 29, targetSdk 34. Build lewat GitHub Actions (`.github/workflows/android.yml`, pra-rilis `build-N`).
-Versi saat ini: 0.4.0 (versionCode 4).
+Versi saat ini: 1.0.0 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
 
 ## Struktur kode (app/src/main/java/app/sdm/android)
 - `Model.kt` Item, enum Mode/Kind/St, `Fmt` (format ukuran/tanggal, kategori, ikon jenis file; sama dengan PC).
@@ -16,6 +16,7 @@ Versi saat ini: 0.4.0 (versionCode 4).
 - `DownloadService.kt` service latar depan (thread pool, jeda/batal, notifikasi).
 - `Dl.kt` pintu masuk (add/enqueue/pause/resume/redownload/delete). `Entry.kt` Bagikan, ClipActivity, QS tile.
 - `Options.kt` komponen bersama modal/dialog: Pr (hasil periksa tautan), rememberProbe, InfoCard, MediaChoice (Video/Audio + resolusi atau bitrate), BrowseLink.
+- `Updater.kt` (cek rilis latest GitHub, bandingkan versi, unduh APK, pasang via FileProvider) + `UpdateUi.kt` (dialog pembaruan, dipasang di akar app).
 - `AppTheme.kt` SdmTheme (dipakai layar utama + modal Bagikan). `ShareSheet.kt` modal Bagikan/clipboard (Video/Audio MP3/File + kualitas). `Browser.kt` browser SDM (WebView) yang mendeteksi video + dialog pilih unduhan.
 - UI: `Theme.kt` (palet PC, komponen), `MainActivity.kt` (drawer PUSAT/KATEGORI, daftar, filter), `Dialogs.kt` (Unduhan baru, konfirmasi hapus), `SettingsScreen.kt`.
 - Ikon: `res/drawable/ic_*.xml` dibuat dari SVG PC oleh `tools/make_assets.py`; ikon launcher dari `icons/icon.png` PC (adaptive, latar #FAFAF9).
@@ -55,6 +56,13 @@ Versi saat ini: 0.4.0 (versionCode 4).
   2. Pesan item gagal (halaman butuh browser) kini: "Ketuk icon browser disamping, lalu putar video" (Errors.NEED_BROWSER; Errors.needsBrowser juga mengenali pesan lama).
   3. Opsi "Halaman ini (yt-dlp)" dihapus dari dialog browser, kecuali halaman dari situs yang dikenal yt-dlp (Dl.isMediaUrl: YouTube, TikTok, dll.).
   4. Setelah satu unduhan berhasil, item GAGAL dari tautan/halaman yang sama dibuang otomatis (Item.origin = tautan awal yang dibuka di browser, Item.ref = halaman; plus item gagal "butuh browser" dengan host halaman yang sama). File tidak dihapus.
+
+- 2026-11-28: versi 1.0.0 + auto update. Permintaan Rama: versi tampil di paling bawah sidebar ("v1.0.0") dan auto update dari rilis latest GitHub.
+  1. Versi: `appVersion = "1.0.0"` di build.gradle.kts; versionCode otomatis; tampil di sidebar bawah, Pengaturan > Pembaruan, dan Tentang.
+  2. Auto update: saat app dibuka (maks tiap 6 jam; Prefs.autoUpdate default Ya) memanggil api.github.com/repos/<repo>/releases/latest, membandingkan tag `vX.Y.Z` dengan versi terpasang, mengunduh APK, lalu membuka pemasang Android (butuh izin "pasang aplikasi dari sumber ini" sekali; Android tetap meminta persetujuan). Bila ada unduhan berjalan, pemasang tidak dibuka otomatis (dialog "siap dipasang"). Repo diambil dari env GITHUB_REPOSITORY saat build di Actions (resValue update_repo); build lokal tanpa itu = pembaruan nonaktif.
+  3. Workflow: kini menerbitkan rilis `v<appVersion>` sebagai Latest (bukan pra-rilis build-N). Merilis versi baru = naikkan appVersion lalu push.
+  4. Syarat: repo publik; APK ditandatangani kunci rilis yang sama (tanpa itu pembaruan gagal "bentrok tanda tangan"). APK lama (kunci debug / versi 0.x) harus di-uninstall sekali.
+  Diuji di JVM: pembanding versi (11 kasus) dan unduhan APK lewat redirect (hash cocok). Belum diuji: parsing JSON GitHub (org.json), dialog, pemasangan di HP.
 
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.

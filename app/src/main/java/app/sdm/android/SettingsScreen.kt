@@ -131,6 +131,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
                 T(Store.items.count { it.st == St.DONE || it.st == St.FAILED }.toString() + " item selesai/gagal di daftar (file tidak dihapus).", p.mute, 12f)
             }
+            Group("Pembaruan") {
+                T("Versi saat ini: v$version", p.text, 13f, FontWeight.SemiBold)
+                Label("Perbarui otomatis")
+                SegRow(listOf("Ya", "Tidak"), if (Prefs.autoUpdate) 0 else 1) { Prefs.autoUpdate = it == 0 }
+                Row { DlgBtn("Periksa pembaruan", false) { Updater.check(ctx, true) } }
+                T("Mengambil rilis terbaru dari GitHub. Pemasangan tetap meminta persetujuanmu di layar Android.", p.mute, 12f)
+            }
             Group("Tentang") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(painter = painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.size(52.dp))

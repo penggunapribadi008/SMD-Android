@@ -131,6 +131,10 @@ object Prefs {
         set(v) { field = v; put { putLong("lastUpdate", v) } }
     var abr: Int = 192              // bitrate audio kbps: 128 / 192 / 256 / 320
         set(v) { field = v; put { putInt("abr", v) } }
+    var autoUpdate: Boolean = true  // periksa & pasang pembaruan dari rilis terbaru GitHub
+        set(v) { field = v; put { putBoolean("autoUpdate", v) } }
+    var lastCheck: Long = 0L        // waktu terakhir memeriksa pembaruan
+        set(v) { field = v; put { putLong("lastCheck", v) } }
     var askShare: Boolean = true    // tanya jenis & kualitas saat Bagikan
         set(v) { field = v; put { putBoolean("askShare", v) } }
     var lastClip: String = ""
@@ -153,6 +157,8 @@ object Prefs {
         limitKB = sp.getInt("limit", 0)
         lastUpdate = sp.getLong("lastUpdate", 0L)
         askShare = sp.getBoolean("askShare", true)
+        autoUpdate = sp.getBoolean("autoUpdate", true)
+        lastCheck = sp.getLong("lastCheck", 0L)
         abr = sp.getInt("abr", 192)
     }
 }

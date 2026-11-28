@@ -1,4 +1,4 @@
-# Smart Download Manager — Android (build 0.4.0)
+# Smart Download Manager — Android (v1.0.0)
 
 Versi Android dari Smart Download Manager (versi Windows: https://github.com/penggunapribadi008/Smart-Download-Manager).
 Tampilan, palet warna, ikon, dan nama kategori disamakan dengan versi PC.
@@ -15,6 +15,12 @@ Tampilan, palet warna, ikon, dan nama kategori disamakan dengan versi PC.
 2. **Tombol +** di aplikasi: dialog "Unduhan baru" (tautan dari clipboard terisi otomatis).
 3. **Browser SDM** (ikon globe): untuk video yang tidak bisa dibagikan linknya. Buka situsnya, putar videonya, ketuk "Unduh (N)" dan pilih. Tombol unduh file di situs juga otomatis diambil SDM. Video DRM tidak bisa.
 4. **Tombol cepat**: salin link → panel notifikasi → "Unduh clipboard" (tambahkan lewat ikon pensil di Pengaturan Cepat).
+
+## Pembaruan otomatis
+- Versi aplikasi tampil di paling bawah sidebar (mis. `v1.0.0`) dan di Pengaturan > Pembaruan.
+- Saat aplikasi dibuka (maks. tiap 6 jam) SDM memeriksa rilis **Latest** di repo GitHub ini. Bila versinya lebih baru, APK diunduh otomatis lalu layar pemasang Android dibuka (Android tetap meminta persetujuanmu). Bisa dimatikan atau dicek manual di Pengaturan.
+- **Cara merilis versi baru:** ubah `val appVersion = "1.0.0"` di `app/build.gradle.kts` (mis. `"1.0.1"`), unggah ke GitHub. Actions membangun APK dan menerbitkan rilis `v1.0.1` sebagai Latest. versionCode dihitung otomatis.
+- Syarat: repo publik; APK harus ditandatangani dengan kunci yang sama (lihat CARA-SIGN-APK.md) supaya bisa menimpa-instal.
 
 ## Membangun APK
 Unggah isi folder ini ke repo GitHub → tab Actions → "Build APK" → pra-rilis `SDM-Android.apk` muncul di Releases.

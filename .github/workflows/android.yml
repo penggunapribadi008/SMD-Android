@@ -42,10 +42,15 @@ jobs:
         run: |
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
           "$APKSIGNER" verify --print-certs SDM-Android.apk || true
-      - name: Publish pre-release
+      - name: Baca versi
+        id: ver
+        run: echo "v=$(grep -oP 'val appVersion = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+      - name: Publish release (latest)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: SDM Android build ${{ github.run_number }}
-          prerelease: true
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: Smart Download Manager v${{ steps.ver.outputs.v }}
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
           files: SDM-Android.apk
