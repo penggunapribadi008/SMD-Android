@@ -1,12 +1,12 @@
-UPDATE v1.0.4 — Browser SDM: thumbnail di daftar video, tanpa deteksi halaman, gambar tidak lagi terdeteksi sebagai video
+UPDATE v1.0.5 — Browser SDM: thumbnail tiap video (termasuk stream HLS/.m3u8) sudah ada saat daftar dibuka
 
 Cara pakai: salin SEMUA isi folder ini ke repo (susunan folder sama dengan repo),
 pilih "Timpa/Replace", lalu push ke GitHub. Hanya 4 file (tidak ada file baru):
 
-  app/build.gradle.kts                                   (versi 1.0.4)
+  app/build.gradle.kts                                   (versi 1.0.5)
   app/src/main/java/app/sdm/android/Browser.kt
-  app/src/main/java/app/sdm/android/Fetcher.kt
+  app/src/main/java/app/sdm/android/Preview.kt
   KONTEKS-PROYEK.md                                      (catatan proyek)
 
-Syarat: sudah memakai update v1.0.3.
-HP yang terpasang v1.0.3 memperbarui diri saat aplikasi dibuka (auto update).
+Syarat: sudah memakai update v1.0.4.
+HP yang terpasang v1.0.4 memperbarui diri saat aplikasi dibuka (auto update).

@@ -160,10 +160,14 @@ class BrowserHolder {
     private val seen = ConcurrentHashMap.newKeySet<String>()
     private val thumbReq = ConcurrentHashMap.newKeySet<String>()
     private val verifyPool = Executors.newSingleThreadExecutor()
-    private val thumbPool = Executors.newSingleThreadExecutor()
+    private val thumbPool = Executors.newFixedThreadPool(2)
+    private var appCtx: Context? = null
 
     private fun add(c: Cand) {
-        if (found.none { it.url == c.url } && found.size < 30) found.add(c)
+        if (found.none { it.url == c.url } && found.size < 30) {
+            found.add(c)
+            requestThumb(c)   // thumbnail dimuat sejak terdeteksi, jadi sudah siap saat daftar dibuka
+        }
     }
 
     /**
@@ -187,14 +191,21 @@ class BrowserHolder {
     fun requestThumb(c: Cand) {
         if (c.type == "audio" || !thumbReq.add(c.url)) return
         val ref = refUrl
+        val app = appCtx
         thumbPool.execute {
-            val bmp = try { Previews.forVideoFile(c.url, ref)?.thumb } catch (e: Exception) { null }
-            main.post { thumbs[c.url] = bmp }
+            val isHls = c.url.substringBefore('?').lowercase().contains(".m3u8")
+            val pv = try {
+                if (isHls) (if (app != null) Previews.forHls(app, c.url, ref) else null)
+                else if (c.url.substringBefore('?').lowercase().endsWith(".mpd")) null
+                else Previews.forVideoFile(c.url, ref)
+            } catch (e: Exception) { null }
+            main.post { thumbs[c.url] = pv?.thumb }
         }
     }
 
     /** Buka browser: bila WebView sudah ada, dipakai ulang. initial kosong = tetap di halaman terakhir. */
     fun open(ctx: Context, initial: String): WebView {
+        appCtx = ctx.applicationContext
         val existing = web
         if (existing == null) {
             val w = build(ctx)
