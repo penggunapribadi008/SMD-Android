@@ -1,5 +1,9 @@
 package app.sdm.android
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -38,11 +42,30 @@ object Updater {
     @Volatile private var cancel = false
     private var checking = false
     private var downloading = false
+    /** true bila ada layar aplikasi yang terlihat (diisi App). Pemasang hanya boleh dibuka otomatis saat ini. */
+    @Volatile var foreground = false
+
+    private const val DAY = 24L * 3600_000L
+    private const val EVERY = 3L * 60_000L     // jarak minimum antar pemeriksaan otomatis
 
     private fun set(s: UState) {
         state = s
         if (s !is UState.Downloading) hidden = false
         Store.changed()
+    }
+
+    /** Versi ini diabaikan, atau pengguna memilih "Ingatkan nanti" dan waktunya belum tiba. */
+    fun muted(version: String, now: Long): Boolean =
+        (Prefs.skipVersion.isNotEmpty() && version == Prefs.skipVersion) || now < Prefs.remindAt
+
+    fun skip(version: String) { Prefs.skipVersion = version; set(UState.Idle) }
+    fun remindLater() { Prefs.remindAt = System.currentTimeMillis() + DAY; set(UState.Idle) }
+
+    /** Dipanggil tiap aplikasi dibuka/kembali ke depan (dan dari modal Bagikan). ask=true: tampilkan pilihan, jangan unduh otomatis. */
+    fun checkIfDue(ctx: Context, ask: Boolean) {
+        if (!Prefs.autoUpdate) return
+        if (System.currentTimeMillis() - Prefs.lastCheck < EVERY) return
+        check(ctx, false, ask)
     }
 
     fun hide() { hidden = true; Store.changed() }
@@ -94,14 +117,22 @@ object Updater {
         else -> e.message ?: e.javaClass.simpleName
     }
 
-    /** Periksa rilis terbaru. manual=true menampilkan hasilnya (terbaru / gagal); otomatis diam kecuali ada pembaruan. */
-    fun check(ctx: Context, manual: Boolean) {
+    /**
+     * Periksa rilis terbaru. manual=true menampilkan hasilnya (terbaru / gagal / pilihan).
+     * Otomatis: diam kecuali ada pembaruan yang belum diabaikan; ask=false + Perbarui otomatis = langsung unduh.
+     */
+    fun check(ctx: Context, manual: Boolean, ask: Boolean = false) {
         val app = ctx.applicationContext
+        if (!manual) {
+            val s = state
+            if (s is UState.Found || s is UState.Downloading || s is UState.Ready) return   // sudah ditangani
+        }
         synchronized(this) { if (checking) return; checking = true }
         Thread {
             try {
                 val repo = app.getString(R.string.update_repo)
                 if (repo.isBlank()) {
+                    Prefs.lastCheckNote = "Belum aktif (build tanpa alamat repo GitHub)"
                     if (manual) set(UState.Failed("Pembaruan belum aktif: aplikasi ini dibangun tanpa alamat repo GitHub (gunakan APK dari GitHub Actions)."))
                     return@Thread
                 }
@@ -109,23 +140,32 @@ object Updater {
                 val c = Http.open("https://api.github.com/repos/$repo/releases/latest", null)
                 try {
                     val code = c.responseCode
+                    val now = System.currentTimeMillis()
                     if (code == 404) {   // belum ada rilis
+                        Prefs.lastCheck = now
+                        Prefs.lastCheckNote = "Belum ada rilis di GitHub"
                         if (manual) set(UState.Latest)
                         return@Thread
                     }
                     if (code >= 400) throw HttpException(code)
                     val body = c.inputStream.bufferedReader().use { it.readText() }
                     val r = parseRelease(body)
+                    Prefs.lastCheck = now
                     if (r != null && newer(r.version, current(app))) {
+                        Prefs.lastCheckNote = "v" + r.version + " tersedia"
+                        if (!manual && muted(r.version, now)) return@Thread
                         set(UState.Found(r))
-                        if (Prefs.autoUpdate) download(app, r)
-                    } else if (manual) {
-                        set(UState.Latest)
+                        if (!manual && !ask && Prefs.autoUpdate) download(app, r)
+                    } else {
+                        Prefs.lastCheckNote = "Sudah versi terbaru"
+                        if (manual) set(UState.Latest)
                     }
                 } finally {
                     c.disconnect()
                 }
             } catch (e: Exception) {
+                // pemeriksaan gagal tidak dihitung: coba lagi saat aplikasi dibuka berikutnya
+                Prefs.lastCheckNote = "Gagal memeriksa: " + friendly(e)
                 if (manual) set(UState.Failed(friendly(e)))
             } finally {
                 synchronized(this) { checking = false }
@@ -154,16 +194,35 @@ object Updater {
                 if (r.size > 0L && tmp.length() != r.size) throw IOException("Ukuran file tidak cocok (${tmp.length()} dari ${r.size})")
                 if (!tmp.renameTo(f)) throw IOException("Gagal menyimpan pembaruan")
                 set(UState.Ready(r, f))
-                // otomatis membuka pemasang, kecuali ada unduhan yang sedang berjalan (pemasangan akan menghentikannya)
-                if (Prefs.autoUpdate && Store.items.none { it.st == St.RUNNING || it.st == St.QUEUED }) {
-                    Handler(Looper.getMainLooper()).post { install(app, f) }
-                }
+                // Android hanya mengizinkan membuka pemasang saat aplikasi terlihat; dan jangan saat ada unduhan berjalan
+                val idle = Store.items.none { it.st == St.RUNNING || it.st == St.QUEUED }
+                if (foreground && idle) Handler(Looper.getMainLooper()).post { install(app, f) }
+                else if (!foreground) notifyReady(app, r)
             } catch (e: Exception) {
                 set(UState.Failed(friendly(e)))
             } finally {
                 synchronized(this) { downloading = false }
             }
         }.start()
+    }
+
+    private fun notifyReady(app: Context, r: Release) {
+        try {
+            val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val ch = NotificationChannel("sdm_events", "Pemberitahuan unduhan (pop-up)", NotificationManager.IMPORTANCE_HIGH)
+            ch.setSound(null, null)
+            ch.enableVibration(false)
+            nm.createNotificationChannel(ch)
+            val open = PendingIntent.getActivity(app, 7, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val n = Notification.Builder(app, "sdm_events")
+                .setSmallIcon(R.drawable.ic_download)
+                .setContentTitle("Pembaruan v" + r.version + " siap dipasang")
+                .setContentText("Ketuk untuk membuka Smart Download Manager lalu pilih Pasang.")
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(7001, n)
+        } catch (e: Exception) { }
     }
 
     /** @return true bila pemasang dibuka; false bila izin "pasang aplikasi dari sumber ini" harus diberikan dulu. */

@@ -134,8 +134,14 @@ object Prefs {
         set(v) { field = v; put { putInt("abr", v) } }
     var autoUpdate: Boolean = true  // periksa & pasang pembaruan dari rilis terbaru GitHub
         set(v) { field = v; put { putBoolean("autoUpdate", v) } }
-    var lastCheck: Long = 0L        // waktu terakhir memeriksa pembaruan
+    var lastCheck: Long = 0L        // waktu pemeriksaan pembaruan terakhir yang BERHASIL
         set(v) { field = v; put { putLong("lastCheck", v) } }
+    var lastCheckNote: String = ""  // hasil pemeriksaan terakhir (untuk ditampilkan di Pengaturan)
+        set(v) { field = v; put { putString("lastCheckNote", v) } }
+    var skipVersion: String = ""    // versi yang diabaikan pengguna
+        set(v) { field = v; put { putString("skipVersion", v) } }
+    var remindAt: Long = 0L         // jangan ingatkan pembaruan sebelum waktu ini ("Ingatkan nanti")
+        set(v) { field = v; put { putLong("remindAt", v) } }
     var askShare: Boolean = true    // tanya jenis & kualitas saat Bagikan
         set(v) { field = v; put { putBoolean("askShare", v) } }
     var lastClip: String = ""
@@ -160,6 +166,9 @@ object Prefs {
         askShare = sp.getBoolean("askShare", true)
         autoUpdate = sp.getBoolean("autoUpdate", true)
         lastCheck = sp.getLong("lastCheck", 0L)
+        lastCheckNote = sp.getString("lastCheckNote", "") ?: ""
+        skipVersion = sp.getString("skipVersion", "") ?: ""
+        remindAt = sp.getLong("remindAt", 0L)
         abr = sp.getInt("abr", 192)
     }
 }

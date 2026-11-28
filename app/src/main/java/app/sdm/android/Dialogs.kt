@@ -42,13 +42,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
-fun DlgBtn(label: String, primary: Boolean, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+fun DlgBtn(label: String, primary: Boolean, danger: Boolean = false, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = LocalPal.current
     val shape = RoundedCornerShape(4.dp)
     val bg = if (!primary) p.side else if (danger) p.err else p.acc
     val fg = if (!primary) p.text else if (danger) Color.White else p.onAcc
     Box(
-        Modifier.height(38.dp).clip(shape).background(bg).border(BorderStroke(1.dp, if (primary) bg else p.line), shape)
+        modifier.height(38.dp).clip(shape).background(bg).border(BorderStroke(1.dp, if (primary) bg else p.line), shape)
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { T(label, if (enabled) fg else fg.copy(alpha = 0.5f), 13f, FontWeight.SemiBold, 1) }

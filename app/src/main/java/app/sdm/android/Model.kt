@@ -66,6 +66,12 @@ object Fmt {
         return c.get(Calendar.DAY_OF_MONTH).toString() + " " + BULAN[c.get(Calendar.MONTH)] + " " + c.get(Calendar.YEAR)
     }
 
+    fun dateTime(ts: Long): String {
+        val c = Calendar.getInstance()
+        c.timeInMillis = ts
+        return date(ts) + " " + String.format(Locale.US, "%02d.%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+    }
+
     private fun dayNo(ts: Long): Long = (ts + TimeZone.getDefault().getOffset(ts)) / 86_400_000L
 
     /** 0 semua, 1 hari ini, 2 kemarin, 3 7 hari terakhir, 4 30 hari terakhir */

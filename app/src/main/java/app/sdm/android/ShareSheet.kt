@@ -72,6 +72,7 @@ fun ShareSheet(url: String, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             T("Unduh via Smart Download Manager", p.text, 16f, FontWeight.Bold)
+            UpdateCard()
             T(url, p.mute, 11.5f, maxLines = 2)
             InfoCard(state, shown, pv.data?.thumb, pv.loading)
             NameField(shown, { edited = it }, nameSuffix(state, audio))

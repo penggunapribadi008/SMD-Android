@@ -5,7 +5,7 @@ Pemilik: Rama. Diperbarui Claude tiap chat baru; unggah file ini di awal chat su
 ## Ringkasan
 Versi Android dari Smart Download Manager (app PC: Rust + Slint, repo penggunapribadi008/Smart-Download-Manager, file konteks PC ada di repo itu).
 Stack: Kotlin + Jetpack Compose, minSdk 29, targetSdk 34. Build lewat GitHub Actions (`.github/workflows/android.yml`, pra-rilis `build-N`).
-Versi saat ini: 1.0.2 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
+Versi saat ini: 1.0.3 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
 
 ## Struktur kode (app/src/main/java/app/sdm/android)
 - `Model.kt` Item, enum Mode/Kind/St, `Fmt` (format ukuran/tanggal, kategori, ikon jenis file; sama dengan PC).
@@ -73,6 +73,13 @@ Versi saat ini: 1.0.2 (versionCode dihitung otomatis dari `appVersion` di app/bu
   Sumber pratinjau: situs video (TikTok/Reels/Shorts, dll.) = yt-dlp (judul + sampul); halaman web = og:image/og:title; file video langsung = frame via MediaMetadataRetriever; Browser SDM = poster <video>/og:image halaman, judul halaman, atau frame dari alamat video. Nama default: file = nama dari server; video = judul. Ekstensi ditambahkan otomatis (.mp4/.mp3 untuk video; ekstensi asli untuk file) bila pengguna tidak menulis ekstensi (Fmt.finalName, Item.custom). Pratinjau yang sudah dimuat disimpan sebagai thumbnail item, jadi unduhan yang masih berjalan pun sudah bergambar di daftar.
   Browser SDM: ketuk video terdeteksi -> dialog "Unduh video" (pratinjau + nama + pilihan Video/Audio untuk stream) -> Unduh. Modal Bagikan/dialog + bisa digulir dan naik di atas keyboard (windowSoftInputMode adjustResize di manifest).
   Diuji: Fmt.finalName (7 kasus), parseOg (3 kasus), kompilasi non-UI, sintaks UI. Belum diuji di HP: semua pratinjau (yt-dlp info, MediaMetadataRetriever dari URL), UI baru. Catatan: pratinjau situs video butuh mesin yt-dlp siap (beberapa detik pertama kali) dan bisa gagal diam-diam (tetap bisa unduh tanpa gambar).
+
+- 2026-11-28: v1.0.3 — permintaan Rama: (1) rapikan UI Pengaturan; (2) auto update tidak terbaca saat aplikasi dibuka (harus tekan "Periksa pembaruan"); (3) saat modal Bagikan muncul dan ada pembaruan, beri pilihan Abaikan / Ingatkan nanti / Update; (4) Browser SDM jangan memuat ulang halaman tiap kembali.
+  1. Pengaturan ditulis ulang: bagian bergaya kartu (Tampilan, Unduhan, Video & audio, Bagikan, Pembaruan, Penyimpanan, Tentang); satu baris satu pengaturan (judul + keterangan kiri, nilai/saklar/tombol kanan); pilihan lewat menu dropdown, boolean lewat saklar.
+  2. Penyebab auto update tak terbaca: pemeriksaan otomatis hanya jalan saat proses aplikasi mulai, dan jeda 6 jam dicatat BAHKAN bila pemeriksaan gagal/belum ada rilis. Kini: dicek tiap aplikasi dibuka atau kembali ke depan (jeda minimum 3 menit, hanya pemeriksaan yang BERHASIL dihitung, Prefs.lastCheck). Pengaturan > Pembaruan menampilkan "Terakhir: tanggal jam · hasil" (Prefs.lastCheckNote) supaya terlihat bila gagal.
+  3. Pilihan pembaruan (UpdateChoices): Update / Abaikan (Prefs.skipVersion, versi itu tidak diingatkan lagi) / Ingatkan nanti (Prefs.remindAt = +24 jam). Tampil sebagai dialog di aplikasi utama dan sebagai kartu (UpdateCard) di modal Bagikan/clipboard (cek dari ShareActivity/ClipActivity dengan ask=true: tidak unduh otomatis). Di aplikasi utama dengan Perbarui otomatis ON: tetap otomatis unduh lalu buka pemasang. Pemeriksaan manual selalu menampilkan pilihan. Bila APK selesai diunduh saat aplikasi tidak terlihat: notifikasi "Pembaruan siap dipasang" (Android melarang membuka pemasang dari latar belakang); App melacak Updater.foreground lewat ActivityLifecycleCallbacks.
+  4. Browser: WebView dipindah ke BrowserHolder (dibuat di AppRoot, hidup selama aktivitas), jadi keluar masuk Browser tidak memuat ulang halaman; video dijeda saat keluar (JS pause + onPause). Membuka dari globe = lanjut halaman terakhir; permintaan alamat dari modal Bagikan memuat alamat baru. Catatan: bila Android mematikan proses aplikasi, halaman tetap harus dimuat ulang.
+  Diuji: logika abaikan/ingatkan (7 kasus) + pembanding versi, kompilasi non-UI, sintaks UI. Belum diuji di HP.
 
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.

@@ -28,6 +28,7 @@ class ShareActivity : ComponentActivity() {
             finish()
             return
         }
+        Updater.checkIfDue(this, true)   // bila ada pembaruan, modal menampilkan pilihan Abaikan / Ingatkan nanti / Update
         setContent { SdmTheme(false) { ShareSheet(url) { finish() } } }
     }
 }
@@ -61,6 +62,7 @@ class ClipActivity : ComponentActivity() {
             Toast.makeText(this, "Unduhan dimulai (SDM)", Toast.LENGTH_SHORT).show()
             finish()
         } else {
+            Updater.checkIfDue(this, true)
             clipUrl.value = url
         }
     }

@@ -1,5 +1,6 @@
 package app.sdm.android
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
@@ -129,53 +130,145 @@ private const val JS_POSTER = "(function(){var v=document.querySelector('video')
 
 class Det(val cand: Cand?, val poster: String, val title: String)
 
+private const val JS_PAUSE = "document.querySelectorAll('video,audio').forEach(function(v){try{v.pause()}catch(e){}})"
+
+/**
+ * Penampung Browser SDM: WebView dan state-nya hidup selama aplikasi terbuka, jadi pindah layar
+ * (ke daftar, Pengaturan, dll.) lalu kembali TIDAK memuat ulang halaman, posisi dan riwayat tetap.
+ */
+class BrowserHolder {
+    var web: WebView? = null
+    var addr by mutableStateOf("")
+    var pageUrl by mutableStateOf("")
+    var progress by mutableStateOf(0)
+    var canBack by mutableStateOf(false)
+    var canFwd by mutableStateOf(false)
+    val found = mutableStateListOf<Cand>()
+    var origin = ""           // tautan awal yang diminta (untuk membersihkan item gagal setelah berhasil)
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Buka browser: bila WebView sudah ada, dipakai ulang. initial kosong = tetap di halaman terakhir. */
+    fun open(ctx: Context, initial: String): WebView {
+        val existing = web
+        if (existing == null) {
+            val w = build(ctx)
+            web = w
+            origin = initial
+            w.loadUrl(normalizeUrl(initial))
+            return w
+        }
+        if (initial.isNotBlank()) {
+            origin = initial
+            existing.loadUrl(normalizeUrl(initial))
+        }
+        return existing
+    }
+
+    fun destroy() {
+        try { web?.stopLoading(); web?.destroy() } catch (e: Exception) { }
+        web = null
+    }
+
+    fun addFromJs(r: String?) {
+        try {
+            val s = JSONTokener(r ?: "").nextValue() as? String ?: return
+            val arr = JSONArray(s)
+            for (i in 0 until arr.length()) {
+                val u = arr.getString(i)
+                val t = Sniff.classify(u) ?: if (u.startsWith("http")) "file" else null
+                if (t != null && found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
+            }
+        } catch (e: Exception) { }
+    }
+
+    private fun build(ctx: Context): WebView {
+        val w = WebView(ctx)
+        w.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        w.settings.javaScriptEnabled = true
+        w.settings.domStorageEnabled = true
+        w.settings.userAgentString = Http.UA
+        w.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val u = request?.url?.toString()
+                if (u != null) {
+                    val hasRange = request.requestHeaders.keys.any { it.equals("Range", true) } && request.method == "GET"
+                    val t = Sniff.classify(u) ?: (if (hasRange && Sniff.isMediaRange(u)) "file" else null)
+                    if (t != null) {
+                        main.post {
+                            if (found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
+                        }
+                    }
+                }
+                return null
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val s = request?.url?.scheme ?: ""
+                return !(s == "http" || s == "https")   // abaikan intent:, market:, dll.
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                found.clear()
+                if (url != null) { addr = url; pageUrl = url }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                canBack = view?.canGoBack() ?: false
+                canFwd = view?.canGoForward() ?: false
+                if (url != null) { addr = url; pageUrl = url }
+            }
+        }
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) { progress = newProgress }
+        }
+        // tombol unduh di situs (zip, apk, pdf, dll.) diambil alih SDM, lengkap dengan Referer + cookie halaman
+        w.setDownloadListener(DownloadListener { u, _, _, _, _ ->
+            if (u.startsWith("http")) {
+                Dl.add(ctx, u, Kind.FILE, Mode.VIDEO, Prefs.height, pageUrl, Prefs.abr, origin)
+                Toast.makeText(ctx, "Unduhan dimulai di SDM", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(ctx, "Jenis unduhan ini belum didukung", Toast.LENGTH_LONG).show()
+            }
+        })
+        return w
+    }
+}
+
 /**
  * Browser SDM: buka halaman, putar video, lalu unduh — untuk video yang tidak punya tombol Bagikan.
  * Mendeteksi alamat media (HLS/DASH/MP4/MP3) dari lalu lintas halaman, seperti ekstensi IDM di PC.
  */
 @Composable
-fun BrowserScreen(initial: String, onBack: () -> Unit) {
+fun BrowserScreen(h: BrowserHolder, initial: String, onLoaded: () -> Unit, onBack: () -> Unit) {
     val p = LocalPal.current
     val ctx = LocalContext.current
-    val main = remember { Handler(Looper.getMainLooper()) }
-    var wv by remember { mutableStateOf<WebView?>(null) }
-    var addr by remember { mutableStateOf(if (initial.isBlank()) "" else initial) }
-    var pageUrl by remember { mutableStateOf(initial) }
-    var progress by remember { mutableStateOf(0) }
-    var canBack by remember { mutableStateOf(false) }
-    var canFwd by remember { mutableStateOf(false) }
+    val w = remember { h.open(ctx, initial) }
     var sheet by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Det?>(null) }
-    val found = remember { mutableStateListOf<Cand>() }
 
-    BackHandler {
-        val w = wv
-        if (w != null && w.canGoBack()) w.goBack() else onBack()
+    // permintaan alamat baru saat browser sudah terbuka (mis. dari modal Bagikan) tetap dimuat; masuk biasa tidak memuat ulang
+    var entry by remember { mutableStateOf(initial) }
+    LaunchedEffect(initial) {
+        if (initial.isNotBlank() && initial != entry) h.open(ctx, initial)
+        entry = ""
+        onLoaded()
     }
+    BackHandler { if (w.canGoBack()) w.goBack() else onBack() }
     DisposableEffect(Unit) {
+        w.onResume()
+        // keluar dari layar ini: video dijeda, tapi halaman dan riwayatnya tetap
         onDispose {
-            try { wv?.stopLoading(); wv?.destroy() } catch (e: Exception) { }
-            wv = null
+            try { w.evaluateJavascript(JS_PAUSE, null); w.onPause() } catch (e: Exception) { }
         }
     }
     // video yang diputar lewat <video src=...> (bukan lewat jaringan yang terdeteksi)
-    LaunchedEffect(wv) {
+    LaunchedEffect(Unit) {
         while (true) {
             delay(2500)
-            val w = wv ?: continue
-            w.evaluateJavascript(JS_FIND) { r ->
-                try {
-                    val s = JSONTokener(r ?: "").nextValue() as? String
-                    if (s != null) {
-                        val arr = JSONArray(s)
-                        for (i in 0 until arr.length()) {
-                            val u = arr.getString(i)
-                            val t = Sniff.classify(u) ?: if (u.startsWith("http")) "file" else null
-                            if (t != null && found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
-                        }
-                    }
-                } catch (e: Exception) { }
-            }
+            w.evaluateJavascript(JS_FIND) { r -> h.addFromJs(r) }
         }
     }
 
@@ -189,137 +282,79 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
                 Ico("globe", p.mute, 16.dp)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
-                    if (addr.isEmpty()) T("Cari atau ketik alamat situs…", p.mute, 13f, maxLines = 1)
+                    if (h.addr.isEmpty()) T("Cari atau ketik alamat situs…", p.mute, 13f, maxLines = 1)
                     BasicTextField(
-                        value = addr, onValueChange = { addr = it }, singleLine = true,
+                        value = h.addr, onValueChange = { h.addr = it }, singleLine = true,
                         textStyle = TextStyle(color = p.text, fontSize = 13.sp), cursorBrush = SolidColor(p.acc),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
-                        keyboardActions = KeyboardActions(onGo = { wv?.loadUrl(normalizeUrl(addr)) }),
+                        keyboardActions = KeyboardActions(onGo = { w.loadUrl(normalizeUrl(h.addr)) }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-            IconBtn("refresh", { wv?.reload() }, 40.dp)
+            IconBtn("refresh", { w.reload() }, 40.dp)
         }
         Box(Modifier.fillMaxWidth().height(2.dp).background(p.line)) {
-            if (progress in 1..99) Box(Modifier.fillMaxHeight().fillMaxWidth(progress / 100f).background(p.acc))
+            if (h.progress in 1..99) Box(Modifier.fillMaxHeight().fillMaxWidth(h.progress / 100f).background(p.acc))
         }
 
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            factory = { c ->
-                val w = WebView(c)
-                w.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                w.settings.javaScriptEnabled = true
-                w.settings.domStorageEnabled = true
-                w.settings.userAgentString = Http.UA
-                w.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                CookieManager.getInstance().setAcceptCookie(true)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
-                w.webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                        val u = request?.url?.toString()
-                        if (u != null) {
-                            val hasRange = request.requestHeaders.keys.any { it.equals("Range", true) } && request.method == "GET"
-                            val t = Sniff.classify(u) ?: (if (hasRange && Sniff.isMediaRange(u)) "file" else null)
-                            if (t != null) {
-                                main.post {
-                                    if (found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
-                                }
-                            }
-                        }
-                        return null
-                    }
-
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        val s = request?.url?.scheme ?: ""
-                        return !(s == "http" || s == "https")   // abaikan intent:, market:, dll.
-                    }
-
-                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                        found.clear()
-                        if (url != null) { addr = url; pageUrl = url }
-                    }
-
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        canBack = view?.canGoBack() ?: false
-                        canFwd = view?.canGoForward() ?: false
-                        if (url != null) { addr = url; pageUrl = url }
-                    }
-                }
-                w.webChromeClient = object : WebChromeClient() {
-                    override fun onProgressChanged(view: WebView?, newProgress: Int) { progress = newProgress }
-                }
-                // tombol unduh di situs (zip, apk, pdf, dll.) diambil alih SDM, lengkap dengan Referer + cookie halaman
-                w.setDownloadListener(DownloadListener { u, _, _, _, _ ->
-                    if (u.startsWith("http")) {
-                        Dl.add(c, u, Kind.FILE, Mode.VIDEO, Prefs.height, pageUrl, Prefs.abr, initial)
-                        Toast.makeText(c, "Unduhan dimulai di SDM", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(c, "Jenis unduhan ini belum didukung", Toast.LENGTH_LONG).show()
-                    }
-                })
-                w.loadUrl(normalizeUrl(initial))
-                wv = w
+            factory = { _ ->
+                (w.parent as? ViewGroup)?.removeView(w)   // dipakai ulang: lepas dari layar sebelumnya
                 w
             },
         )
 
-        if (found.isNotEmpty() && !sheet) {
+        if (h.found.isNotEmpty() && !sheet) {
             Row(
                 Modifier.fillMaxWidth().background(p.acc).clickable { sheet = true }.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Ico("download", p.onAcc, 18.dp)
                 Spacer(Modifier.width(10.dp))
-                T("Video terdeteksi (" + found.size + ") — ketuk untuk mengunduh", p.onAcc, 13f, FontWeight.SemiBold, 1, Modifier.weight(1f))
+                T("Video terdeteksi (" + h.found.size + ") — ketuk untuk mengunduh", p.onAcc, 13f, FontWeight.SemiBold, 1, Modifier.weight(1f))
             }
         }
         Row(Modifier.fillMaxWidth().background(p.side).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn("back", { wv?.goBack() }, 40.dp, enabled = canBack)
-            IconBtn("forward", { wv?.goForward() }, 40.dp, enabled = canFwd)
+            IconBtn("back", { w.goBack() }, 40.dp, enabled = h.canBack)
+            IconBtn("forward", { w.goForward() }, 40.dp, enabled = h.canFwd)
             Spacer(Modifier.weight(1f))
             Row(
-                Modifier.height(40.dp).clip(RoundedCornerShape(6.dp)).background(if (found.isNotEmpty()) p.acc else p.card)
-                    .border(BorderStroke(1.dp, if (found.isNotEmpty()) p.acc else p.line), RoundedCornerShape(6.dp))
+                Modifier.height(40.dp).clip(RoundedCornerShape(6.dp)).background(if (h.found.isNotEmpty()) p.acc else p.card)
+                    .border(BorderStroke(1.dp, if (h.found.isNotEmpty()) p.acc else p.line), RoundedCornerShape(6.dp))
                     .clickable { sheet = true }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val fg = if (found.isNotEmpty()) p.onAcc else p.text
+                val fg = if (h.found.isNotEmpty()) p.onAcc else p.text
                 Ico("download", fg, 18.dp)
                 Spacer(Modifier.width(8.dp))
-                T(if (found.isEmpty()) "Unduh" else "Unduh (" + found.size + ")", fg, 13f, FontWeight.SemiBold, 1)
+                T(if (h.found.isEmpty()) "Unduh" else "Unduh (" + h.found.size + ")", fg, 13f, FontWeight.SemiBold, 1)
             }
         }
     }
 
     if (sheet) {
-        BrowserSheet(pageUrl, found.toList(), onDismiss = { sheet = false }, onSelect = { c ->
-            val w = wv
-            if (w == null) {
-                detail = Det(c, "", "")
+        BrowserSheet(h.pageUrl, h.found.toList(), onDismiss = { sheet = false }, onSelect = { c ->
+            w.evaluateJavascript(JS_POSTER) { r ->
+                val poster = try { JSONTokener(r ?: "").nextValue() as? String } catch (e: Exception) { null } ?: ""
+                detail = Det(c, poster, w.title ?: "")
                 sheet = false
-            } else {
-                w.evaluateJavascript(JS_POSTER) { r ->
-                    val poster = try { JSONTokener(r ?: "").nextValue() as? String } catch (e: Exception) { null } ?: ""
-                    detail = Det(c, poster, w.title ?: "")
-                    sheet = false
-                }
             }
         })
     }
     val dt = detail
     if (dt != null) {
-        BrowserDetail(dt, pageUrl, onDismiss = { detail = null }, onStart = { mode, h, a, custom, thumb ->
+        BrowserDetail(dt, h.pageUrl, onDismiss = { detail = null }, onStart = { mode, ht, a, custom, thumb ->
             val c = dt.cand
-            val ref = pageUrl
+            val ref = h.pageUrl
             if (c == null || c.type == "stream") {
-                Dl.add(ctx, c?.url ?: pageUrl, Kind.MEDIA, mode, h, ref, a, initial, custom, thumb)
+                Dl.add(ctx, c?.url ?: h.pageUrl, Kind.MEDIA, mode, ht, ref, a, h.origin, custom, thumb)
             } else {
-                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, h, ref, a, initial, custom, thumb)
+                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, ht, ref, a, h.origin, custom, thumb)
             }
             Prefs.mode = mode
-            Prefs.height = h
+            Prefs.height = ht
             Prefs.abr = a
             Toast.makeText(ctx, "Unduhan dimulai", Toast.LENGTH_SHORT).show()
             detail = null

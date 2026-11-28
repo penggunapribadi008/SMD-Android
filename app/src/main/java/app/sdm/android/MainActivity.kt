@@ -53,6 +53,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -127,6 +128,8 @@ private fun AppRoot(resumeTick: Int, browse: String?, onBrowseConsumed: () -> Un
         Box(Modifier.fillMaxSize().background(pal.bg)) {
             var screen by rememberSaveable { mutableStateOf("home") }
             var browseUrl by remember { mutableStateOf("") }
+            val browser = remember { BrowserHolder() }
+            DisposableEffect(Unit) { onDispose { browser.destroy() } }
             LaunchedEffect(browse) {
                 if (browse != null) {
                     browseUrl = browse
@@ -139,7 +142,7 @@ private fun AppRoot(resumeTick: Int, browse: String?, onBrowseConsumed: () -> Un
                 BackHandler { screen = "home" }
                 SettingsScreen(onBack = { screen = "home" })
             } else if (screen == "browser") {
-                BrowserScreen(browseUrl) { screen = "home" }
+                BrowserScreen(browser, browseUrl, onLoaded = { browseUrl = "" }, onBack = { screen = "home" })
             } else {
                 Home(
                     resumeTick, tick.value,
@@ -170,12 +173,8 @@ private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit, openBrows
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    LaunchedEffect(Unit) {
-        if (Prefs.autoUpdate && System.currentTimeMillis() - Prefs.lastCheck > 6L * 3600_000L) {
-            Prefs.lastCheck = System.currentTimeMillis()
-            Updater.check(ctx, false)
-        }
-    }
+    // pembaruan: cek setiap aplikasi dibuka / kembali ke depan (jeda minimum 3 menit antar pemeriksaan yang berhasil)
+    LaunchedEffect(resumeTick) { Updater.checkIfDue(ctx, false) }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
