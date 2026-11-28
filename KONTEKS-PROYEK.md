@@ -5,7 +5,7 @@ Pemilik: Rama. Diperbarui Claude tiap chat baru; unggah file ini di awal chat su
 ## Ringkasan
 Versi Android dari Smart Download Manager (app PC: Rust + Slint, repo penggunapribadi008/Smart-Download-Manager, file konteks PC ada di repo itu).
 Stack: Kotlin + Jetpack Compose, minSdk 29, targetSdk 34. Build lewat GitHub Actions (`.github/workflows/android.yml`, pra-rilis `build-N`).
-Versi saat ini: 1.0.5 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
+Versi saat ini: 1.0.6 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
 
 ## Struktur kode (app/src/main/java/app/sdm/android)
 - `Model.kt` Item, enum Mode/Kind/St, `Fmt` (format ukuran/tanggal, kategori, ikon jenis file; sama dengan PC).
@@ -91,6 +91,8 @@ Versi saat ini: 1.0.5 (versionCode dihitung otomatis dari `appVersion` di app/bu
   Penyebab: thumbnail daftar memakai MediaMetadataRetriever.setDataSource(url) yang tidak bisa membaca playlist HLS; yang muncul setelah memilih adalah poster halaman (video.poster/og:image), bukan gambar per video.
   Perbaikan: Previews.forHls — ambil playlist (induk -> varian beresolusi terkecil yang punya RESOLUTION, melewati varian audio-saja), baca EXT-X-MAP (segmen inisialisasi fMP4) dan segmen pertama (dukung BYTERANGE), unduh keduanya (≤2 MB init + ≤4 MB segmen), gabung ke berkas sementara di cache/thumbs, ambil satu frame lewat MediaMetadataRetriever, lalu hapus berkas. Stream terenkripsi (EXT-X-KEY non-NONE) dan DASH (.mpd) tidak dibuatkan gambar (ikon tetap). Thumbnail kini diminta SEJAK kandidat terdeteksi (BrowserHolder.add -> requestThumb), 2 thread, jadi sebagian besar sudah siap saat daftar dibuka; baris yang belum selesai menampilkan ikon lalu berganti gambar.
   Diuji di JVM: parser playlist HLS (pickVariant/parseMedia, 10 pemeriksaan: varian terkecil, lewati audio-saja, init fMP4, segmen relatif TS, BYTERANGE, enkripsi). Belum diuji di HP: pengunduhan segmen + MediaMetadataRetriever (butuh Android); kemungkinan sebagian stream tetap tanpa gambar.
+
+- 2026-11-29: v1.0.6 — Rama bertanya kenapa beberapa entri di daftar Browser SDM tidak punya thumbnail (x.com: entri "Video · pbs.twimg.com" bernama acak, tanpa ukuran; stream HLS sudah bergambar). Penyebab: itu bukan video melainkan gambar sampul (poster) yang masuk lewat pemindaian JS (<video>/performance entries initiatorType video) dan melewati verifikasi isi (jalur "sure" di v1.0.4 hanya diterapkan pada jalur jaringan). Perbaikan: alamat dari JS yang tidak berekstensi video/stream kini juga diverifikasi dengan Probe.isMedia (gambar ditolak). Hanya Browser.kt + versi yang berubah. Entri tanpa gambar yang masih mungkin tersisa = stream terenkripsi/DASH atau gagal diambil framenya; tetap bisa diunduh.
 
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.

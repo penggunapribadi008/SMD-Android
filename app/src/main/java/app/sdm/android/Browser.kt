@@ -233,8 +233,11 @@ class BrowserHolder {
             val arr = JSONArray(s)
             for (i in 0 until arr.length()) {
                 val u = arr.getString(i)
-                val t = Sniff.classify(u) ?: if (u.startsWith("http")) "file" else null
-                if (t != null) consider(u, t, true)   // elemen <video>/<audio> = pasti media
+                // Alamat dari halaman (elemen <video>/<audio>, daftar sumber) bisa berupa gambar sampul (poster), bukan video.
+                // Hanya yang berekstensi video/stream yang langsung diterima; sisanya diperiksa isinya dulu.
+                val t = Sniff.classify(u)
+                if (t != null) consider(u, t, true)
+                else if (u.startsWith("http")) consider(u, "file", false)
             }
         } catch (e: Exception) { }
     }
