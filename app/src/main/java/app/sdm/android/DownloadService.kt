@@ -147,6 +147,7 @@ class DownloadService : Service() {
             Store.update(id) { x ->
                 x.copy(st = St.DONE, progress = 1f, done = len, size = len, speed = 0L, name = out.name, cat = cat, uri = uri, note = "Selesai", segs = "")
             }
+            if (cat == "video") Thumbs.fromFile(applicationContext, id, out.file)
             Storage.clean(applicationContext, id)
             notifyDone(out.name, uri)
             clearFailedFor(item)

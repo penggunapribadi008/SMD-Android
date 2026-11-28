@@ -21,6 +21,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DrawerValue
@@ -56,6 +58,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,8 +69,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -77,8 +83,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val resumeTick = mutableIntStateOf(0)
@@ -561,6 +569,27 @@ private fun StatusPill(st: St) {
     ) { T(Fmt.statusText(st), colors.second, 11.5f, FontWeight.SemiBold, 1) }
 }
 
+/** Video yang sudah selesai: thumbnail (frame video) dengan tanda play; selain itu ikon jenis file seperti di PC. */
+@Composable
+private fun RowIcon(d: Item, ft: Pair<String, Long>) {
+    val ctx = LocalContext.current
+    val isVideo = d.st == St.DONE && d.cat == "video"
+    val bmp by produceState<ImageBitmap?>(null, d.id, d.uri, d.st) {
+        value = if (isVideo) withContext(Dispatchers.IO) { Thumbs.load(ctx, d.id, d.uri)?.asImageBitmap() } else null
+    }
+    val b = bmp
+    if (b != null) {
+        Box(Modifier.padding(top = 2.dp).size(width = 72.dp, height = 44.dp).clip(RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+            Image(bitmap = b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                Ico("play", Color.White, 12.dp)
+            }
+        }
+    } else {
+        Ico(ft.first, Color(ft.second), 28.dp, Modifier.padding(top = 2.dp))
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DlRow(d: Item, selected: Boolean, onTap: () -> Unit, onLong: () -> Unit, onQuick: () -> Unit, onMenu: (String) -> Unit) {
@@ -595,7 +624,7 @@ private fun DlRow(d: Item, selected: Boolean, onTap: () -> Unit, onLong: () -> U
             .padding(start = 16.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Ico(ft.first, Color(ft.second), 28.dp, Modifier.padding(top = 2.dp))
+        RowIcon(d, ft)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(d.name, p.text, 13.5f, FontWeight.SemiBold, 1)

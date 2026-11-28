@@ -106,6 +106,7 @@ object Dl {
         if (it.st == St.RUNNING) return
         Storage.deleteUri(ctx, it.uri)
         Storage.clean(ctx, id)
+        Thumbs.delete(ctx, id)
         Store.update(id) { x ->
             x.copy(st = St.QUEUED, progress = 0f, done = 0L, speed = 0L, segs = "", uri = null, note = "Menunggu", time = System.currentTimeMillis())
         }
@@ -120,6 +121,7 @@ object Dl {
             }
             if (withFile) Storage.deleteUri(ctx, it.uri)
             Storage.clean(ctx, id)
+            Thumbs.delete(ctx, id)
         }
         Store.remove(ids)
     }

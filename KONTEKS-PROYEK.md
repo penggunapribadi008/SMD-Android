@@ -5,7 +5,7 @@ Pemilik: Rama. Diperbarui Claude tiap chat baru; unggah file ini di awal chat su
 ## Ringkasan
 Versi Android dari Smart Download Manager (app PC: Rust + Slint, repo penggunapribadi008/Smart-Download-Manager, file konteks PC ada di repo itu).
 Stack: Kotlin + Jetpack Compose, minSdk 29, targetSdk 34. Build lewat GitHub Actions (`.github/workflows/android.yml`, pra-rilis `build-N`).
-Versi saat ini: 1.0.0 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
+Versi saat ini: 1.0.1 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
 
 ## Struktur kode (app/src/main/java/app/sdm/android)
 - `Model.kt` Item, enum Mode/Kind/St, `Fmt` (format ukuran/tanggal, kategori, ikon jenis file; sama dengan PC).
@@ -17,6 +17,7 @@ Versi saat ini: 1.0.0 (versionCode dihitung otomatis dari `appVersion` di app/bu
 - `Dl.kt` pintu masuk (add/enqueue/pause/resume/redownload/delete). `Entry.kt` Bagikan, ClipActivity, QS tile.
 - `Options.kt` komponen bersama modal/dialog: Pr (hasil periksa tautan), rememberProbe, InfoCard, MediaChoice (Video/Audio + resolusi atau bitrate), BrowseLink.
 - `Updater.kt` (cek rilis latest GitHub, bandingkan versi, unduh APK, pasang via FileProvider) + `UpdateUi.kt` (dialog pembaruan, dipasang di akar app).
+- `Thumbs.kt` thumbnail video (MediaMetadataRetriever -> JPEG di cache/thumbs/<id>.jpg).
 - `AppTheme.kt` SdmTheme (dipakai layar utama + modal Bagikan). `ShareSheet.kt` modal Bagikan/clipboard (Video/Audio MP3/File + kualitas). `Browser.kt` browser SDM (WebView) yang mendeteksi video + dialog pilih unduhan.
 - UI: `Theme.kt` (palet PC, komponen), `MainActivity.kt` (drawer PUSAT/KATEGORI, daftar, filter), `Dialogs.kt` (Unduhan baru, konfirmasi hapus), `SettingsScreen.kt`.
 - Ikon: `res/drawable/ic_*.xml` dibuat dari SVG PC oleh `tools/make_assets.py`; ikon launcher dari `icons/icon.png` PC (adaptive, latar #FAFAF9).
@@ -63,6 +64,9 @@ Versi saat ini: 1.0.0 (versionCode dihitung otomatis dari `appVersion` di app/bu
   3. Workflow: kini menerbitkan rilis `v<appVersion>` sebagai Latest (bukan pra-rilis build-N). Merilis versi baru = naikkan appVersion lalu push.
   4. Syarat: repo publik; APK ditandatangani kunci rilis yang sama (tanpa itu pembaruan gagal "bentrok tanda tangan"). APK lama (kunci debug / versi 0.x) harus di-uninstall sekali.
   Diuji di JVM: pembanding versi (11 kasus) dan unduhan APK lewat redirect (hash cocok). Belum diuji: parsing JSON GitHub (org.json), dialog, pemasangan di HP.
+
+- 2026-11-28: v1.0.1 — thumbnail video. Permintaan Rama: untuk video yang diunduh, tampilkan thumbnail (bukan ikon). Video yang sudah selesai (kategori video) menampilkan frame video 72x44dp (crop) dengan tanda play; dibuat otomatis saat unduhan selesai (dari berkas sementara) dan secara lazy untuk video lama dari Download/SDM. File non-video tetap memakai ikon jenis file. Unduhan yang masih berjalan tetap berikon. Dihapus bersama item. Rama minta pembaruan dikirim hanya berupa file yang berubah, dalam satu folder dengan susunan path repo supaya tinggal menimpa.
+  Diuji: kompilasi kode non-UI + cek sintaks UI. Belum diuji di HP (MediaMetadataRetriever butuh Android).
 
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.
