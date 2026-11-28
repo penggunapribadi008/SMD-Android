@@ -32,7 +32,7 @@ android {
             create("release") {
                 storeFile = File(ksFile)
                 storePassword = env("SDM_KEYSTORE_PASSWORD")
-                keyAlias = env("SDM_KEY_ALIAS") ?: "sdm"
+                keyAlias = env("SDM_KEY_ALIAS") ?: "Smart Download Manager"
                 keyPassword = env("SDM_KEY_PASSWORD") ?: env("SDM_KEYSTORE_PASSWORD")
             }
         }
