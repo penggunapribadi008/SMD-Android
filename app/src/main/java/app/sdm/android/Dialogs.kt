@@ -85,47 +85,19 @@ fun ConfirmDialog(
     }
 }
 
-private sealed class Pr {
-    object Idle : Pr()
-    object Loading : Pr()
-    object Page : Pr()
-    class Ok(val m: Meta) : Pr()
-    class Video(val host: String) : Pr()
-    class Err(val msg: String) : Pr()
-}
-
-/** Dialog "Unduhan baru" (seperti di PC): tempel tautan, lihat nama/ukuran/jenis, pilih format, mulai. */
+/** Dialog "Unduhan baru": tempel tautan; jenis otomatis. Pilihan Video/Audio + kualitas hanya muncul bila tautan berisi video. */
 @Composable
-fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mode, Int) -> Unit) {
+fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mode, Int, Int) -> Unit) {
     val p = LocalPal.current
     val ctx = LocalContext.current
     var url by remember { mutableStateOf(initial) }
-    var pr by remember { mutableStateOf<Pr>(Pr.Idle) }
-    var kindSel by remember { mutableStateOf(0) }       // 0 otomatis, 1 file, 2 video, 3 audio
+    var audio by remember { mutableStateOf(Prefs.mode == Mode.AUDIO) }
     var height by remember { mutableStateOf(Prefs.height) }
+    var abr by remember { mutableStateOf(Prefs.abr) }
     val link = Dl.extract(url)
+    val state = rememberProbe(link, true)
+    val name = if (state is Pr.Ok) state.m.name else if (link != null) Dl.guessName(link) else ""
     val shape = RoundedCornerShape(6.dp)
-
-    LaunchedEffect(link) {
-        if (link == null) { pr = Pr.Idle; return@LaunchedEffect }
-        delay(500)
-        if (Dl.isMediaUrl(link)) { pr = Pr.Video(Dl.host(link)); return@LaunchedEffect }
-        pr = Pr.Loading
-        pr = withContext(Dispatchers.IO) {
-            try { Pr.Ok(Probe.run(link)) }
-            catch (e: NotFileException) { Pr.Page }
-            catch (e: Exception) { Pr.Err(Errors.friendly(e)) }
-        }
-    }
-
-    val state = pr
-    val isVideoSite = state is Pr.Video || state is Pr.Page
-    val videoMode = kindSel == 2 || (kindSel == 0 && isVideoSite && Prefs.mode == Mode.VIDEO)
-    val name = when (state) {
-        is Pr.Ok -> state.m.name
-        else -> if (link != null) Dl.guessName(link) else ""
-    }
-    val ft = if (isVideoSite) Pair("t-video", 0xFFEC4899L) else Fmt.fileType(name)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -134,7 +106,6 @@ fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mo
         ) {
             T("Unduhan baru", p.text, 16f, FontWeight.Bold)
 
-            // kolom URL
             Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(4.dp)).background(p.fld)
                     .border(BorderStroke(1.dp, p.fln), RoundedCornerShape(4.dp)).padding(start = 10.dp),
@@ -156,47 +127,27 @@ fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mo
                 }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T("Tempel", p.acc, 12.5f, FontWeight.SemiBold, 1) }
             }
 
-            // kartu info file
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(p.fld).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Ico(ft.first, Color(ft.second), 40.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    when (state) {
-                        is Pr.Idle -> { T("Belum ada tautan", p.mute, 13.5f, FontWeight.SemiBold, 1); T("Tempel link http(s) di atas.", p.mute, 11.5f) }
-                        is Pr.Loading -> { T(name, p.text, 13.5f, FontWeight.SemiBold, 1); T("Memeriksa tautan…", p.mute, 11.5f) }
-                        is Pr.Ok -> {
-                            T(state.m.name, p.text, 13.5f, FontWeight.SemiBold, 2)
-                            T(Fmt.size(state.m.size) + " · " + Fmt.typeLabel(state.m.name) + (if (state.m.ranges) " · multi-koneksi" else ""), p.mute, 11.5f, maxLines = 1)
-                            T("Disimpan di Download/SDM/" + Storage.folderOf(Fmt.category(state.m.name)), p.mute, 11.5f, maxLines = 1)
-                        }
-                        is Pr.Video -> { T("Situs video: " + state.host, p.text, 13.5f, FontWeight.SemiBold, 1); T("Diunduh lewat yt-dlp (pilih Video/Audio di bawah)", p.mute, 11.5f) }
-                        is Pr.Page -> { T("Halaman web", p.text, 13.5f, FontWeight.SemiBold, 1); T("Akan dicari video di dalamnya (yt-dlp)", p.mute, 11.5f) }
-                        is Pr.Err -> { T(name, p.text, 13.5f, FontWeight.SemiBold, 1); T(state.msg, p.err, 11.5f, maxLines = 3); T("Tetap bisa dicoba dengan Mulai unduh.", p.mute, 11.5f) }
-                    }
+            InfoCard(state, name)
+
+            if (state.isVideoLike()) {
+                MediaChoice(audio, { audio = it }, height, { height = it }, abr, { abr = it })
+            }
+
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (link != null && (state is Pr.Page || state is Pr.Err)) {
+                    BrowseLink { openBrowserWith(ctx, link); onDismiss() }
                 }
-            }
-
-            T("Jenis", p.mute, 11f, FontWeight.SemiBold)
-            SegRow(listOf("Otomatis", "File", "Video", "Audio MP3"), kindSel) { kindSel = it }
-            if (videoMode) {
-                T("Kualitas video", p.mute, 11f, FontWeight.SemiBold)
-                val hs = listOf(720, 1080, 0)
-                SegRow(listOf("720p", "1080p", "Maks"), hs.indexOf(height).coerceAtLeast(0)) { height = hs[it] }
-            }
-
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                Spacer(Modifier.weight(1f))
                 DlgBtn("Batal", false, onClick = onDismiss)
+                Spacer(Modifier.width(8.dp))
                 DlgBtn("Mulai unduh", true, enabled = link != null) {
                     val l = link ?: return@DlgBtn
-                    val auto = if (isVideoSite) Kind.MEDIA else Kind.AUTO
-                    when (kindSel) {
-                        1 -> onStart(l, Kind.FILE, Mode.VIDEO, height)
-                        2 -> onStart(l, Kind.MEDIA, Mode.VIDEO, height)
-                        3 -> onStart(l, Kind.MEDIA, Mode.AUDIO, height)
-                        else -> onStart(l, auto, Prefs.mode, height)
+                    if (state.isVideoLike()) {
+                        val mode = if (audio) Mode.AUDIO else Mode.VIDEO
+                        Prefs.mode = mode; Prefs.height = height; Prefs.abr = abr
+                        onStart(l, Kind.MEDIA, mode, height, abr)
+                    } else {
+                        onStart(l, Kind.AUTO, Prefs.mode, Prefs.height, Prefs.abr)
                     }
                 }
             }

@@ -212,6 +212,7 @@ private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit, openBrows
         when (a) {
             "open_file" -> openItem(ctx, d)
             "open_folder" -> openFolder(ctx)
+            "browse" -> openBrowserWith(ctx, d.url)
             "pause" -> Dl.pause(ctx, d.id)
             "resume" -> Dl.resume(ctx, d.id)
             "redownload" -> Dl.redownload(ctx, d.id)
@@ -320,6 +321,8 @@ private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit, openBrows
                                         when (d.st) {
                                             St.RUNNING -> Dl.pause(ctx, d.id)
                                             St.DONE -> openFolder(ctx)
+                                            St.FAILED ->
+                                                if (d.note.startsWith(Errors.NEED_BROWSER)) openBrowserWith(ctx, d.url) else Dl.resume(ctx, d.id)
                                             else -> Dl.resume(ctx, d.id)
                                         }
                                     },
@@ -358,8 +361,8 @@ private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit, openBrows
         is Dlg.New -> NewDialog(
             initial = d.initial,
             onDismiss = { dialog = null },
-            onStart = { url, kind, mode, h ->
-                Dl.add(ctx, url, kind, mode, h)
+            onStart = { url, kind, mode, h, a ->
+                Dl.add(ctx, url, kind, mode, h, "", a)
                 dialog = null
                 toast("Unduhan dimulai")
             },
@@ -571,6 +574,7 @@ private fun DlRow(d: Item, selected: Boolean, onTap: () -> Unit, onLong: () -> U
     val quick = when (d.st) {
         St.RUNNING -> "pause"
         St.DONE -> "folder"
+        St.FAILED -> if (d.note.startsWith(Errors.NEED_BROWSER)) "globe" else "play"
         else -> "play"
     }
     var open by remember { mutableStateOf(false) }
@@ -608,6 +612,7 @@ private fun DlRow(d: Item, selected: Boolean, onTap: () -> Unit, onLong: () -> U
                         MenuRow("pause", "Jeda", d.st == St.RUNNING || d.st == St.QUEUED, false) { open = false; onMenu("pause") }
                         MenuRow("play", "Lanjutkan", d.st == St.PAUSED || d.st == St.FAILED || d.st == St.QUEUED, false) { open = false; onMenu("resume") }
                         MenuRow("refresh", "Unduh ulang", d.st != St.RUNNING, false) { open = false; onMenu("redownload") }
+                        MenuRow("globe", "Buka di browser SDM", d.st != St.DONE, false) { open = false; onMenu("browse") }
                         MenuRow("link", "Salin tautan", true, false) { open = false; onMenu("copy_link") }
                         if (d.st == St.FAILED) MenuRow("info", "Salin pesan galat", true, false) { open = false; onMenu("copy_err") }
                         MenuRow("trash", "Hapus", true, true) { open = false; onMenu("delete") }

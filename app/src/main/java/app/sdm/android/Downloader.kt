@@ -69,7 +69,7 @@ object Downloader {
             req.addOption("-f", "ba/b")
             req.addOption("-x")
             req.addOption("--audio-format", "mp3")
-            req.addOption("--audio-quality", "0")
+            req.addOption("--audio-quality", item.abr.toString() + "K")
         } else {
             req.addOption("-f", "bv*+ba/b")
             val h = item.height
@@ -90,6 +90,8 @@ object Downloader {
 
 /** Ubah galat teknis menjadi kalimat yang berguna. */
 object Errors {
+    const val NEED_BROWSER = "Halaman ini perlu dibuka di browser SDM"
+
     fun friendly(e: Throwable): String {
         val m = e.message ?: ""
         val low = m.lowercase()
@@ -110,8 +112,8 @@ object Errors {
         if (e is SSLException) return "Koneksi aman (SSL) gagal: " + m.take(100)
         if (e is NotFileException) return m
         if ("no space left" in low || "enospc" in low) return "Penyimpanan HP penuh"
+        if ("unsupported url" in low) return NEED_BROWSER + " — ketuk ikon globe, lalu tekan tombol unduh/putar di halaman itu."
         val head = when {
-            "unsupported url" in low -> "Link ini bukan video/file yang bisa diunduh"
             "sign in" in low || "not a bot" in low || "login" in low -> "Situs meminta login/verifikasi (coba Perbarui mesin di Pengaturan)"
             "private" in low -> "Video bersifat pribadi"
             "unable to resolve" in low || "network" in low || "timed out" in low -> "Koneksi bermasalah"

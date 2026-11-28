@@ -5,7 +5,7 @@ Pemilik: Rama. Diperbarui Claude tiap chat baru; unggah file ini di awal chat su
 ## Ringkasan
 Versi Android dari Smart Download Manager (app PC: Rust + Slint, repo penggunapribadi008/Smart-Download-Manager, file konteks PC ada di repo itu).
 Stack: Kotlin + Jetpack Compose, minSdk 29, targetSdk 34. Build lewat GitHub Actions (`.github/workflows/android.yml`, pra-rilis `build-N`).
-Versi saat ini: 0.3.0 (versionCode 3).
+Versi saat ini: 0.4.0 (versionCode 4).
 
 ## Struktur kode (app/src/main/java/app/sdm/android)
 - `Model.kt` Item, enum Mode/Kind/St, `Fmt` (format ukuran/tanggal, kategori, ikon jenis file; sama dengan PC).
@@ -15,6 +15,7 @@ Versi saat ini: 0.3.0 (versionCode 3).
 - `Downloader.kt` pembungkus yt-dlp (+ auto-update 12 jam) dan `Errors.friendly`.
 - `DownloadService.kt` service latar depan (thread pool, jeda/batal, notifikasi).
 - `Dl.kt` pintu masuk (add/enqueue/pause/resume/redownload/delete). `Entry.kt` Bagikan, ClipActivity, QS tile.
+- `Options.kt` komponen bersama modal/dialog: Pr (hasil periksa tautan), rememberProbe, InfoCard, MediaChoice (Video/Audio + resolusi atau bitrate), BrowseLink.
 - `AppTheme.kt` SdmTheme (dipakai layar utama + modal Bagikan). `ShareSheet.kt` modal Bagikan/clipboard (Video/Audio MP3/File + kualitas). `Browser.kt` browser SDM (WebView) yang mendeteksi video + dialog pilih unduhan.
 - UI: `Theme.kt` (palet PC, komponen), `MainActivity.kt` (drawer PUSAT/KATEGORI, daftar, filter), `Dialogs.kt` (Unduhan baru, konfirmasi hapus), `SettingsScreen.kt`.
 - Ikon: `res/drawable/ic_*.xml` dibuat dari SVG PC oleh `tools/make_assets.py`; ikon launcher dari `icons/icon.png` PC (adaptive, latar #FAFAF9).
@@ -32,6 +33,13 @@ Versi saat ini: 0.3.0 (versionCode 3).
   2. Notifikasi unduhan: judul nama file, progres bar, "45% · 2,3 MB/s · 1 mnt lagi", tombol Jeda dan Batal. Bila >1 unduhan berjalan: tiap unduhan punya notifikasi sendiri + ringkasan "Mengunduh N file". Notifikasi "Unduhan selesai" dan "Unduhan gagal" juga ada. Pembaruan dibatasi tiap 500 ms.
   3. Video yang linknya tidak bisa dibagikan: Browser SDM (ikon globe di layar utama, atau dari modal Bagikan). Mendeteksi alamat media dari lalu lintas halaman (HLS .m3u8, DASH .mpd, .mp4/.webm/.mp3, dll.) + elemen <video> lewat JS; tombol "Unduh (N)" membuka daftar. Stream → yt-dlp, file langsung → Fetcher, keduanya mengirim Referer + cookie dari browser (Item.ref). Opsi "Halaman ini (yt-dlp)" selalu ada. Tidak bisa: video DRM, dan blob tanpa manifest yang terdeteksi.
   Diuji di JVM: Fetcher dengan Referer wajib (403 tanpa, sukses dengan). Belum diuji di HP: modal, notifikasi, browser (butuh WebView).
+
+- 2026-11-27 (0.4.0): perbaikan UI/perilaku dari Rama:
+  1. Judul modal Bagikan = "Unduh via Smart Download Manager" (label di daftar Bagikan Android masih "Unduh via SDM" di strings.xml).
+  2. Video: pilihan jenis hanya Video / Audio (tanpa kata MP3; hasil tetap MP3). Video: 720p/1080p/Maks. Audio: bitrate 128/192/256/320 kbps (Item.abr, Prefs.abr, yt-dlp --audio-quality NNNK). Bitrate bawaan juga ada di Pengaturan.
+  3. Dialog Unduhan baru (+) dan modal Bagikan: jenis otomatis. Tautan diperiksa dulu: file langsung (apk/dokumen/suara/dll.) -> hanya kartu info, tanpa pilihan; situs video atau halaman web -> baru muncul Video/Audio + kualitas.
+  4. Kasus filecoast.com/d/xxxx (halaman penyimpanan file, bukan file langsung, yt-dlp "Unsupported URL"): pesan galat kini "Halaman ini perlu dibuka di browser SDM", ikon aksi cepat item gagal jadi globe (buka Browser SDM), menu titik tiga ada "Buka di browser SDM", dialog/modal menampilkan "Buka di Browser SDM" untuk halaman web. Browser SDM sekarang juga mengambil alih tombol unduh file di situs (DownloadListener -> Fetcher dengan Referer + cookie). Tidak bisa otomatis menekan tombol/menunggu hitung mundur/captcha situs: pengguna melakukannya di Browser SDM.
+  Diuji: kompilasi kode non-UI + tes JVM Fetcher (lolos). Belum diuji di HP: semua UI, browser, DownloadListener.
 
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.

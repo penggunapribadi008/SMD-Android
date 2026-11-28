@@ -84,7 +84,7 @@ object Store {
         .put("kind", i.kind.name).put("mode", i.mode.name).put("height", i.height)
         .put("st", i.st.name).put("progress", i.progress.toDouble()).put("done", i.done).put("size", i.size)
         .put("note", i.note).put("uri", i.uri ?: JSONObject.NULL).put("time", i.time)
-        .put("segs", i.segs).put("cat", i.cat).put("ref", i.ref)
+        .put("segs", i.segs).put("cat", i.cat).put("ref", i.ref).put("abr", i.abr)
 
     private fun fromJson(o: JSONObject): Item {
         // kompatibel dengan build lama (kunci "title", tanpa kind/size/cat)
@@ -105,6 +105,7 @@ object Store {
             segs = o.optString("segs", ""),
             cat = o.optString("cat", Fmt.category(name)),
             ref = o.optString("ref", ""),
+            abr = o.optInt("abr", 192),
         )
     }
 }
@@ -127,6 +128,8 @@ object Prefs {
         set(v) { field = v; put { putInt("limit", v) } }
     var lastUpdate: Long = 0L
         set(v) { field = v; put { putLong("lastUpdate", v) } }
+    var abr: Int = 192              // bitrate audio kbps: 128 / 192 / 256 / 320
+        set(v) { field = v; put { putInt("abr", v) } }
     var askShare: Boolean = true    // tanya jenis & kualitas saat Bagikan
         set(v) { field = v; put { putBoolean("askShare", v) } }
     var lastClip: String = ""
@@ -149,5 +152,6 @@ object Prefs {
         limitKB = sp.getInt("limit", 0)
         lastUpdate = sp.getLong("lastUpdate", 0L)
         askShare = sp.getBoolean("askShare", true)
+        abr = sp.getInt("abr", 192)
     }
 }

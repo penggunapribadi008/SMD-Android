@@ -100,7 +100,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Label("Saat Bagikan → Unduh via SDM")
                 SegRow(listOf("Tanya jenis & kualitas", "Langsung unduh"), if (Prefs.askShare) 0 else 1) { Prefs.askShare = it == 0 }
                 Label("Jenis bawaan")
-                SegRow(listOf("Video", "Audio MP3"), if (Prefs.mode == Mode.AUDIO) 1 else 0) { Prefs.mode = if (it == 1) Mode.AUDIO else Mode.VIDEO }
+                SegRow(listOf("Video", "Audio"), if (Prefs.mode == Mode.AUDIO) 1 else 0) { Prefs.mode = if (it == 1) Mode.AUDIO else Mode.VIDEO }
+                Label("Bitrate audio bawaan")
+                SegRow(ABRS.map { "$it kbps" }, ABRS.indexOf(Prefs.abr).coerceAtLeast(0)) { Prefs.abr = ABRS[it] }
                 Label("Kualitas video bawaan")
                 SegRow(listOf("720p", "1080p", "Maks"), heights.indexOf(Prefs.height).coerceAtLeast(0)) { Prefs.height = heights[it] }
                 Label("Mesin video (yt-dlp)")

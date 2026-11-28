@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -226,6 +227,15 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
                 w.webChromeClient = object : WebChromeClient() {
                     override fun onProgressChanged(view: WebView?, newProgress: Int) { progress = newProgress }
                 }
+                // tombol unduh di situs (zip, apk, pdf, dll.) diambil alih SDM, lengkap dengan Referer + cookie halaman
+                w.setDownloadListener(DownloadListener { u, _, _, _, _ ->
+                    if (u.startsWith("http")) {
+                        Dl.add(c, u, Kind.FILE, Mode.VIDEO, Prefs.height, pageUrl)
+                        Toast.makeText(c, "Unduhan dimulai di SDM", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(c, "Jenis unduhan ini belum didukung", Toast.LENGTH_LONG).show()
+                    }
+                })
                 w.loadUrl(normalizeUrl(initial))
                 wv = w
                 w
@@ -251,15 +261,16 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
     }
 
     if (sheet) {
-        BrowserSheet(pageUrl, found.toList(), onDismiss = { sheet = false }, onPick = { c, mode, h ->
+        BrowserSheet(pageUrl, found.toList(), onDismiss = { sheet = false }, onPick = { c, mode, h, a ->
             val ref = pageUrl
             if (c == null || c.type == "stream") {
-                Dl.add(ctx, c?.url ?: pageUrl, Kind.MEDIA, mode, h, ref)
+                Dl.add(ctx, c?.url ?: pageUrl, Kind.MEDIA, mode, h, ref, a)
             } else {
-                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, h, ref)
+                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, h, ref, a)
             }
             Prefs.mode = mode
             Prefs.height = h
+            Prefs.abr = a
             Toast.makeText(ctx, "Unduhan dimulai", Toast.LENGTH_SHORT).show()
             sheet = false
         })
@@ -267,11 +278,11 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Unit, onPick: (Cand?, Mode, Int) -> Unit) {
+private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Unit, onPick: (Cand?, Mode, Int, Int) -> Unit) {
     val p = LocalPal.current
     var audio by remember { mutableStateOf(Prefs.mode == Mode.AUDIO) }
     var height by remember { mutableStateOf(Prefs.height) }
-    val hs = listOf(720, 1080, 0)
+    var abr by remember { mutableStateOf(Prefs.abr) }
     val shape = RoundedCornerShape(6.dp)
     val mode = if (audio) Mode.AUDIO else Mode.VIDEO
 
@@ -281,16 +292,12 @@ private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Uni
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             T("Unduh dari halaman ini", p.text, 16f, FontWeight.Bold)
-            T("Putar videonya dulu supaya terdeteksi, lalu pilih yang mau diunduh.", p.mute, 12f)
-            T("Jenis (untuk stream & halaman)", p.mute, 11f, FontWeight.SemiBold)
-            SegRow(listOf("Video", "Audio MP3"), if (audio) 1 else 0) { audio = it == 1 }
-            if (!audio) {
-                SegRow(listOf("720p", "1080p", "Maks"), hs.indexOf(height).coerceAtLeast(0)) { height = hs[it] }
-            }
-            Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                CandRow("t-video", "Halaman ini (yt-dlp)", Dl.host(pageUrl) + " — cari video otomatis") { onPick(null, mode, height) }
+            T("Putar videonya dulu supaya terdeteksi, lalu pilih yang mau diunduh. Tombol unduh di situs (zip, apk, pdf, dll.) otomatis diambil SDM.", p.mute, 12f)
+            MediaChoice(audio, { audio = it }, height, { height = it }, abr, { abr = it })
+            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CandRow("t-video", "Halaman ini (yt-dlp)", Dl.host(pageUrl) + " — cari video otomatis") { onPick(null, mode, height, abr) }
                 for (c in list) {
-                    CandRow(if (c.type == "audio") "t-audio" else "t-video", c.label, Sniff.typeText(c) + " · " + Dl.host(c.url)) { onPick(c, mode, height) }
+                    CandRow(if (c.type == "audio") "t-audio" else "t-video", c.label, Sniff.typeText(c) + " · " + Dl.host(c.url)) { onPick(c, mode, height, abr) }
                 }
                 if (list.isEmpty()) T("Belum ada video terdeteksi di halaman ini.", p.mute, 12f, modifier = Modifier.padding(top = 4.dp))
             }
