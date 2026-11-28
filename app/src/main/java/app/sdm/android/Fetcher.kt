@@ -80,6 +80,14 @@ object Http {
 }
 
 object Probe {
+    /** Apakah isi (tipe + ukuran) ini media yang layak diunduh? Gambar, skrip, dan halaman ditolak. */
+    fun isMedia(mime: String, size: Long): Boolean {
+        val m = mime.lowercase()
+        if (m.startsWith("image/") || m.startsWith("text/") || m.contains("javascript") || m.contains("json") || m.contains("html")) return false
+        return m.startsWith("video/") || m.startsWith("audio/") || m.contains("mpegurl") || m.contains("dash+xml") ||
+            (m == "application/octet-stream" && size > 500_000L)
+    }
+
     private fun nameFrom(url: String, cd: String?, mime: String): String {
         var n = ""
         if (cd != null) {

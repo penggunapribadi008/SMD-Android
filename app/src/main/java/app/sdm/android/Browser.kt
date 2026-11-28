@@ -31,6 +31,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +47,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,11 +69,13 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONTokener
 
 /** Calon unduhan yang ditemukan di halaman. type: "stream" (HLS/DASH), "file" (video langsung), "audio". */
-class Cand(val url: String, val type: String, val label: String)
+class Cand(val url: String, val type: String, val label: String, val size: Long = 0L, val mime: String = "")
 
 object Sniff {
     private val BAD = listOf("doubleclick", "googlesyndication", "adservice", "/ads/", "analytics", "imasdk")
@@ -101,12 +108,14 @@ object Sniff {
 
     fun typeText(c: Cand): String {
         val path = c.url.substringBefore('?').lowercase()
-        return when {
-            path.endsWith(".m3u8") -> "Stream HLS"
+        val ext = Fmt.typeLabel(path)
+        val kind = when {
+            path.contains(".m3u8") -> "Stream HLS"
             path.endsWith(".mpd") -> "Stream DASH"
-            c.type == "audio" -> if (Fmt.typeLabel(path) == "—") "Audio" else "Audio " + Fmt.typeLabel(path)
-            else -> if (Fmt.typeLabel(path) == "—") "Video" else "Video " + Fmt.typeLabel(path)
+            c.type == "audio" -> if (ext != "—") "Audio $ext" else if (c.mime.contains('/')) "Audio " + c.mime.substringAfter('/').uppercase().take(6) else "Audio"
+            else -> if (ext != "—") "Video $ext" else if (c.mime.startsWith("video/")) "Video " + c.mime.substringAfter('/').uppercase().take(6) else "Video"
         }
+        return if (c.size > 0L) kind + " · " + Fmt.size(c.size) else kind
     }
 }
 
@@ -144,8 +153,45 @@ class BrowserHolder {
     var canBack by mutableStateOf(false)
     var canFwd by mutableStateOf(false)
     val found = mutableStateListOf<Cand>()
+    val thumbs = mutableStateMapOf<String, Bitmap?>()   // thumbnail per kandidat (null = tidak bisa dibuat)
     var origin = ""           // tautan awal yang diminta (untuk membersihkan item gagal setelah berhasil)
+    @Volatile private var refUrl = ""
     private val main = Handler(Looper.getMainLooper())
+    private val seen = ConcurrentHashMap.newKeySet<String>()
+    private val thumbReq = ConcurrentHashMap.newKeySet<String>()
+    private val verifyPool = Executors.newSingleThreadExecutor()
+    private val thumbPool = Executors.newSingleThreadExecutor()
+
+    private fun add(c: Cand) {
+        if (found.none { it.url == c.url } && found.size < 30) found.add(c)
+    }
+
+    /**
+     * Pertimbangkan sebuah alamat sebagai video. sure=true (ekstensi/elemen video yang jelas) langsung masuk;
+     * sisanya (penanda Range) diperiksa dulu isinya: gambar, skrip, dan halaman dibuang.
+     */
+    fun consider(u: String, t: String, sure: Boolean) {
+        if (!seen.add(u)) return
+        if (sure) { main.post { add(Cand(u, t, Dl.guessName(u))) }; return }
+        val ref = refUrl
+        verifyPool.execute {
+            val m = try { Probe.run(u, ref) } catch (e: Exception) { null }
+            if (m != null) {
+                val mime = m.mime
+                if (Probe.isMedia(mime, m.size)) main.post { add(Cand(u, if (mime.startsWith("audio/")) "audio" else "file", m.name, m.size, mime)) }
+            }
+        }
+    }
+
+    /** Muat thumbnail satu kandidat (satu per satu, di latar belakang). */
+    fun requestThumb(c: Cand) {
+        if (c.type == "audio" || !thumbReq.add(c.url)) return
+        val ref = refUrl
+        thumbPool.execute {
+            val bmp = try { Previews.forVideoFile(c.url, ref)?.thumb } catch (e: Exception) { null }
+            main.post { thumbs[c.url] = bmp }
+        }
+    }
 
     /** Buka browser: bila WebView sudah ada, dipakai ulang. initial kosong = tetap di halaman terakhir. */
     fun open(ctx: Context, initial: String): WebView {
@@ -165,6 +211,7 @@ class BrowserHolder {
     }
 
     fun destroy() {
+        try { verifyPool.shutdownNow(); thumbPool.shutdownNow() } catch (e: Exception) { }
         try { web?.stopLoading(); web?.destroy() } catch (e: Exception) { }
         web = null
     }
@@ -176,7 +223,7 @@ class BrowserHolder {
             for (i in 0 until arr.length()) {
                 val u = arr.getString(i)
                 val t = Sniff.classify(u) ?: if (u.startsWith("http")) "file" else null
-                if (t != null && found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
+                if (t != null) consider(u, t, true)   // elemen <video>/<audio> = pasti media
             }
         } catch (e: Exception) { }
     }
@@ -195,12 +242,9 @@ class BrowserHolder {
                 val u = request?.url?.toString()
                 if (u != null) {
                     val hasRange = request.requestHeaders.keys.any { it.equals("Range", true) } && request.method == "GET"
-                    val t = Sniff.classify(u) ?: (if (hasRange && Sniff.isMediaRange(u)) "file" else null)
-                    if (t != null) {
-                        main.post {
-                            if (found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
-                        }
-                    }
+                    val t = Sniff.classify(u)
+                    if (t != null) consider(u, t, true)
+                    else if (hasRange && Sniff.isMediaRange(u)) consider(u, "file", false)   // diperiksa isinya dulu
                 }
                 return null
             }
@@ -212,13 +256,16 @@ class BrowserHolder {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 found.clear()
-                if (url != null) { addr = url; pageUrl = url }
+                seen.clear()
+                thumbs.clear()
+                thumbReq.clear()
+                if (url != null) { addr = url; pageUrl = url; refUrl = url }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 canBack = view?.canGoBack() ?: false
                 canFwd = view?.canGoForward() ?: false
-                if (url != null) { addr = url; pageUrl = url }
+                if (url != null) { addr = url; pageUrl = url; refUrl = url }
             }
         }
         w.webChromeClient = object : WebChromeClient() {
@@ -335,7 +382,7 @@ fun BrowserScreen(h: BrowserHolder, initial: String, onLoaded: () -> Unit, onBac
     }
 
     if (sheet) {
-        BrowserSheet(h.pageUrl, h.found.toList(), onDismiss = { sheet = false }, onSelect = { c ->
+        BrowserSheet(h, onDismiss = { sheet = false }, onSelect = { c ->
             w.evaluateJavascript(JS_POSTER) { r ->
                 val poster = try { JSONTokener(r ?: "").nextValue() as? String } catch (e: Exception) { null } ?: ""
                 detail = Det(c, poster, w.title ?: "")
@@ -345,7 +392,7 @@ fun BrowserScreen(h: BrowserHolder, initial: String, onLoaded: () -> Unit, onBac
     }
     val dt = detail
     if (dt != null) {
-        BrowserDetail(dt, h.pageUrl, onDismiss = { detail = null }, onStart = { mode, ht, a, custom, thumb ->
+        BrowserDetail(dt, h.pageUrl, cached = dt.cand?.let { h.thumbs[it.url] }, onDismiss = { detail = null }, onStart = { mode, ht, a, custom, thumb ->
             val c = dt.cand
             val ref = h.pageUrl
             if (c == null || c.type == "stream") {
@@ -362,11 +409,12 @@ fun BrowserScreen(h: BrowserHolder, initial: String, onLoaded: () -> Unit, onBac
     }
 }
 
-/** Daftar video yang terdeteksi; ketuk salah satu untuk melihat pratinjau, mengganti nama, lalu mengunduh. */
+/** Daftar video yang terdeteksi (dengan thumbnail); ketuk salah satu untuk pratinjau, ganti nama, lalu unduh. */
 @Composable
-private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Unit, onSelect: (Cand?) -> Unit) {
+private fun BrowserSheet(h: BrowserHolder, onDismiss: () -> Unit, onSelect: (Cand?) -> Unit) {
     val p = LocalPal.current
     val shape = RoundedCornerShape(6.dp)
+    val list = h.found.toList()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.padding(16.dp).fillMaxWidth().clip(shape).background(p.card).border(BorderStroke(1.dp, p.line), shape).padding(18.dp),
@@ -374,16 +422,14 @@ private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Uni
         ) {
             T("Unduh dari halaman ini", p.text, 16f, FontWeight.Bold)
             T("Putar video untuk mendeteksi", p.mute, 12f)
-            Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (c in list) {
-                    CandRow(if (c.type == "audio") "t-audio" else "t-video", c.label, Sniff.typeText(c) + " · " + Dl.host(c.url)) { onSelect(c) }
-                }
-                if (list.isEmpty()) {
-                    T("Belum ada video terdeteksi. Tutup, putar videonya, lalu buka lagi.", p.text, 12f, modifier = Modifier.padding(vertical = 4.dp))
-                }
-                // opsi halaman hanya untuk situs video yang pasti dikenal yt-dlp (YouTube, TikTok, dll.)
-                if (Dl.isMediaUrl(pageUrl)) {
-                    CandRow("t-video", "Halaman ini", Dl.host(pageUrl)) { onSelect(null) }
+            if (list.isEmpty()) {
+                T("Belum ada video terdeteksi. Tutup, putar videonya, lalu buka lagi.", p.text, 12f, modifier = Modifier.padding(vertical = 4.dp))
+            } else {
+                LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(list, key = { it.url }) { c ->
+                        LaunchedEffect(c.url) { h.requestThumb(c) }
+                        CandRow(c, h.thumbs[c.url]) { onSelect(c) }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { DlgBtn("Tutup", false, onClick = onDismiss) }
@@ -393,7 +439,7 @@ private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Uni
 
 /** Langkah terakhir: pratinjau (poster/frame video), nama file yang bisa diganti, pilihan Video/Audio untuk stream. */
 @Composable
-private fun BrowserDetail(d: Det, pageUrl: String, onDismiss: () -> Unit, onStart: (Mode, Int, Int, String, Bitmap?) -> Unit) {
+private fun BrowserDetail(d: Det, pageUrl: String, cached: Bitmap?, onDismiss: () -> Unit, onStart: (Mode, Int, Int, String, Bitmap?) -> Unit) {
     val p = LocalPal.current
     val ctx = LocalContext.current
     val c = d.cand
@@ -410,9 +456,9 @@ private fun BrowserDetail(d: Det, pageUrl: String, onDismiss: () -> Unit, onStar
     LaunchedEffect(target) {
         loading = true
         pv = withContext(Dispatchers.IO) {
-            var b: Bitmap? = null
+            var b: Bitmap? = cached
             var title = d.title
-            if (d.poster.isNotBlank()) b = Previews.fetchBitmap(d.poster, pageUrl)
+            if (b == null && d.poster.isNotBlank()) b = Previews.fetchBitmap(d.poster, pageUrl)
             if (b == null && c == null) {
                 val m = Previews.forMedia(ctx, pageUrl, pageUrl)
                 if (m != null) { b = m.thumb; if (m.title.isNotBlank()) title = m.title }
@@ -451,18 +497,23 @@ private fun BrowserDetail(d: Det, pageUrl: String, onDismiss: () -> Unit, onStar
 }
 
 @Composable
-private fun CandRow(icon: String, title: String, sub: String, onClick: () -> Unit) {
+private fun CandRow(c: Cand, thumb: Bitmap?, onClick: () -> Unit) {
     val p = LocalPal.current
     val shape = RoundedCornerShape(4.dp)
+    val img = remember(thumb) { thumb?.asImageBitmap() }
     Row(
         Modifier.fillMaxWidth().clip(shape).background(p.fld).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Ico(icon, if (icon == "t-audio") Color(0xFF14B8A6) else Color(0xFFEC4899), 26.dp)
+        // area gambar tetap 56dp supaya baris tidak melompat saat thumbnail selesai dimuat; bentuk gambar tetap asli
+        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+            if (img != null) ThumbBox(img, 56.dp, c.type != "audio")
+            else Ico(if (c.type == "audio") "t-audio" else "t-video", if (c.type == "audio") Color(0xFF14B8A6) else Color(0xFFEC4899), 28.dp)
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            T(title, p.text, 13f, FontWeight.SemiBold, 1)
-            T(sub, p.mute, 11.5f, maxLines = 1)
+            T(c.label, p.text, 13f, FontWeight.SemiBold, 1)
+            T(Sniff.typeText(c) + " · " + Dl.host(c.url), p.mute, 11.5f, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
         Ico("download", p.acc, 18.dp)

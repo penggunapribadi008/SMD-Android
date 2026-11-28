@@ -1,23 +1,12 @@
-UPDATE v1.0.3 — Pengaturan dirapikan, auto update diperbaiki, pilihan pembaruan, browser tidak reload
+UPDATE v1.0.4 — Browser SDM: thumbnail di daftar video, tanpa deteksi halaman, gambar tidak lagi terdeteksi sebagai video
 
 Cara pakai: salin SEMUA isi folder ini ke repo (susunan folder sama dengan repo),
-pilih "Timpa/Replace", lalu push ke GitHub. Ada 13 file (tidak ada file baru):
+pilih "Timpa/Replace", lalu push ke GitHub. Hanya 4 file (tidak ada file baru):
 
-  app/build.gradle.kts                                   (versi 1.0.3)
-  app/src/main/java/app/sdm/android/App.kt
+  app/build.gradle.kts                                   (versi 1.0.4)
   app/src/main/java/app/sdm/android/Browser.kt
-  app/src/main/java/app/sdm/android/Dialogs.kt
-  app/src/main/java/app/sdm/android/Entry.kt
-  app/src/main/java/app/sdm/android/MainActivity.kt
-  app/src/main/java/app/sdm/android/Model.kt
-  app/src/main/java/app/sdm/android/SettingsScreen.kt
-  app/src/main/java/app/sdm/android/ShareSheet.kt
-  app/src/main/java/app/sdm/android/Store.kt
-  app/src/main/java/app/sdm/android/UpdateUi.kt
-  app/src/main/java/app/sdm/android/Updater.kt
+  app/src/main/java/app/sdm/android/Fetcher.kt
   KONTEKS-PROYEK.md                                      (catatan proyek)
 
-Syarat: sudah memakai update v1.0.2 (file saling terhubung).
-Catatan: HP yang terpasang v1.0.2 masih memakai pemeriksaan pembaruan lama (jeda 6 jam),
-jadi untuk berpindah ke v1.0.3 tekan Pengaturan > Pembaruan > Periksa sekali.
-Mulai v1.0.3, pembaruan dicek setiap aplikasi dibuka.
+Syarat: sudah memakai update v1.0.3.
+HP yang terpasang v1.0.3 memperbarui diri saat aplikasi dibuka (auto update).

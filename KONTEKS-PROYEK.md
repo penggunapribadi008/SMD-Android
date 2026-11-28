@@ -5,7 +5,7 @@ Pemilik: Rama. Diperbarui Claude tiap chat baru; unggah file ini di awal chat su
 ## Ringkasan
 Versi Android dari Smart Download Manager (app PC: Rust + Slint, repo penggunapribadi008/Smart-Download-Manager, file konteks PC ada di repo itu).
 Stack: Kotlin + Jetpack Compose, minSdk 29, targetSdk 34. Build lewat GitHub Actions (`.github/workflows/android.yml`, pra-rilis `build-N`).
-Versi saat ini: 1.0.3 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
+Versi saat ini: 1.0.4 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
 
 ## Struktur kode (app/src/main/java/app/sdm/android)
 - `Model.kt` Item, enum Mode/Kind/St, `Fmt` (format ukuran/tanggal, kategori, ikon jenis file; sama dengan PC).
@@ -80,6 +80,12 @@ Versi saat ini: 1.0.3 (versionCode dihitung otomatis dari `appVersion` di app/bu
   3. Pilihan pembaruan (UpdateChoices): Update / Abaikan (Prefs.skipVersion, versi itu tidak diingatkan lagi) / Ingatkan nanti (Prefs.remindAt = +24 jam). Tampil sebagai dialog di aplikasi utama dan sebagai kartu (UpdateCard) di modal Bagikan/clipboard (cek dari ShareActivity/ClipActivity dengan ask=true: tidak unduh otomatis). Di aplikasi utama dengan Perbarui otomatis ON: tetap otomatis unduh lalu buka pemasang. Pemeriksaan manual selalu menampilkan pilihan. Bila APK selesai diunduh saat aplikasi tidak terlihat: notifikasi "Pembaruan siap dipasang" (Android melarang membuka pemasang dari latar belakang); App melacak Updater.foreground lewat ActivityLifecycleCallbacks.
   4. Browser: WebView dipindah ke BrowserHolder (dibuat di AppRoot, hidup selama aktivitas), jadi keluar masuk Browser tidak memuat ulang halaman; video dijeda saat keluar (JS pause + onPause). Membuka dari globe = lanjut halaman terakhir; permintaan alamat dari modal Bagikan memuat alamat baru. Catatan: bila Android mematikan proses aplikasi, halaman tetap harus dimuat ulang.
   Diuji: logika abaikan/ingatkan (7 kasus) + pembanding versi, kompilasi non-UI, sintaks UI. Belum diuji di HP.
+
+- 2026-11-28: v1.0.4 — Browser SDM, dari tangkapan layar Rama (x.com/i/history: daftar berisi 30 entri pbs.twimg.com yang sebenarnya gambar). Permintaan: (1) daftar video terdeteksi ada thumbnail-nya; (2) halaman tidak perlu dideteksi.
+  1. Penyebab entri sampah: penanda "permintaan ber-header Range" (v1.0.2) menandai gambar tanpa ekstensi sebagai video. Kini kandidat tanpa ekstensi/elemen video diperiksa isinya dulu (Probe.run: Range 0-0 + Referer/cookie, antrean satu thread) dan hanya diterima bila Probe.isMedia (video/*, audio/*, playlist HLS/DASH, atau octet-stream >500 KB); gambar, skrip, JSON, halaman, dan file kecil dibuang. Kandidat berekstensi (.mp4/.m3u8/dll.) dan elemen <video>/<audio> tetap langsung masuk.
+  2. Daftar kandidat (LazyColumn) menampilkan thumbnail per baris (frame via MediaMetadataRetriever, dimuat satu per satu hanya untuk baris yang terlihat, cache di BrowserHolder.thumbs), mengikuti bentuk potret/lanskap; baris memuat nama, jenis + ukuran, dan host. Thumbnail yang sudah dimuat dipakai ulang di dialog detail.
+  3. Opsi "Halaman ini" dihapus dari dialog Browser SDM (tidak ada lagi deteksi halaman). Unduh video situs seperti YouTube/TikTok tetap lewat Bagikan.
+  Diuji: Probe.isMedia terhadap server lokal (gambar, video, HLS, biner besar/kecil, JS, HTML: 7 kasus OK), kompilasi non-UI, sintaks UI. Belum diuji di HP. Catatan: video HLS (m3u8) sering tidak bisa dibuatkan thumbnail (ikon tetap tampil); video yang dikirim dalam potongan tanpa alamat media terlihat tetap tidak terdeteksi.
 
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.
