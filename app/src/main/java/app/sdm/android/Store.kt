@@ -84,7 +84,7 @@ object Store {
         .put("kind", i.kind.name).put("mode", i.mode.name).put("height", i.height)
         .put("st", i.st.name).put("progress", i.progress.toDouble()).put("done", i.done).put("size", i.size)
         .put("note", i.note).put("uri", i.uri ?: JSONObject.NULL).put("time", i.time)
-        .put("segs", i.segs).put("cat", i.cat).put("ref", i.ref).put("abr", i.abr).put("origin", i.origin)
+        .put("segs", i.segs).put("cat", i.cat).put("ref", i.ref).put("abr", i.abr).put("origin", i.origin).put("custom", i.custom)
 
     private fun fromJson(o: JSONObject): Item {
         // kompatibel dengan build lama (kunci "title", tanpa kind/size/cat)
@@ -107,6 +107,7 @@ object Store {
             ref = o.optString("ref", ""),
             abr = o.optInt("abr", 192),
             origin = o.optString("origin", ""),
+            custom = o.optString("custom", ""),
         )
     }
 }

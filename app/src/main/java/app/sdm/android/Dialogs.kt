@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -87,7 +90,7 @@ fun ConfirmDialog(
 
 /** Dialog "Unduhan baru": tempel tautan; jenis otomatis. Pilihan Video/Audio + kualitas hanya muncul bila tautan berisi video. */
 @Composable
-fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mode, Int, Int) -> Unit) {
+fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mode, Int, Int, String, android.graphics.Bitmap?) -> Unit) {
     val p = LocalPal.current
     val ctx = LocalContext.current
     var url by remember { mutableStateOf(initial) }
@@ -96,12 +99,15 @@ fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mo
     var abr by remember { mutableStateOf(Prefs.abr) }
     val link = Dl.extract(url)
     val state = rememberProbe(link, true)
-    val name = if (state is Pr.Ok) state.m.name else if (link != null) Dl.guessName(link) else ""
+    val pv = rememberPreview(link, state, "")
+    var edited by remember { mutableStateOf<String?>(null) }
+    val shown = edited ?: defaultName(state, pv.data, link)
     val shape = RoundedCornerShape(6.dp)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(16.dp).fillMaxWidth().clip(shape).background(p.card).border(BorderStroke(1.dp, p.line), shape).padding(18.dp),
+            Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 640.dp).clip(shape).background(p.card).border(BorderStroke(1.dp, p.line), shape)
+                .verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             T("Unduhan baru", p.text, 16f, FontWeight.Bold)
@@ -127,7 +133,8 @@ fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mo
                 }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T("Tempel", p.acc, 12.5f, FontWeight.SemiBold, 1) }
             }
 
-            InfoCard(state, name)
+            InfoCard(state, shown, pv.data?.thumb, pv.loading)
+            if (link != null) NameField(shown, { edited = it }, nameSuffix(state, audio))
 
             if (state.isVideoLike()) {
                 MediaChoice(audio, { audio = it }, height, { height = it }, abr, { abr = it })
@@ -145,9 +152,9 @@ fun NewDialog(initial: String, onDismiss: () -> Unit, onStart: (String, Kind, Mo
                     if (state.isVideoLike()) {
                         val mode = if (audio) Mode.AUDIO else Mode.VIDEO
                         Prefs.mode = mode; Prefs.height = height; Prefs.abr = abr
-                        onStart(l, Kind.MEDIA, mode, height, abr)
+                        onStart(l, Kind.MEDIA, mode, height, abr, customName(edited, state, pv.data), pv.data?.thumb)
                     } else {
-                        onStart(l, Kind.AUTO, Prefs.mode, Prefs.height, Prefs.abr)
+                        onStart(l, Kind.AUTO, Prefs.mode, Prefs.height, Prefs.abr, customName(edited, state, pv.data), pv.data?.thumb)
                     }
                 }
             }

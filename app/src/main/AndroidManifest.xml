@@ -34,6 +34,7 @@
         <!-- Muncul di menu Bagikan sebagai "Unduh via SDM" -->
         <activity
             android:name=".ShareActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:label="@string/share_label"
             android:excludeFromRecents="true"
@@ -49,6 +50,7 @@
         <!-- Dipakai tombol cepat (Quick Settings): unduh link yang ada di clipboard -->
         <activity
             android:name=".ClipActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""

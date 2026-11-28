@@ -33,6 +33,7 @@ data class Item(
     val ref: String = "",      // halaman asal (Referer) bila datang dari browser SDM
     val abr: Int = 192,        // bitrate audio (kbps) untuk unduhan Audio
     val origin: String = "",   // tautan awal yang dibuka di browser SDM (untuk membersihkan item gagalnya)
+    val custom: String = "",   // nama file pilihan pengguna (kosong = nama dari server/judul video)
 )
 
 /** Format tampilan, kategori, dan ikon jenis file: disamakan dengan versi PC. */
@@ -147,6 +148,16 @@ object Fmt {
         val s = n.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim().trim('.')
         val t = if (s.length > 150) s.take(150) else s
         return if (t.isBlank()) "unduhan" else t
+    }
+
+    /** Nama akhir: nama pilihan pengguna; ekstensi asli ditambahkan bila pengguna tidak menulis ekstensi. */
+    fun finalName(custom: String, original: String): String {
+        if (custom.isBlank()) return original
+        val c = sanitize(custom)
+        val ce = ext(c)
+        val oe = ext(original)
+        val hasExt = ce.isNotEmpty() && (ce == oe || fileType(c).first != "t-file")
+        return if (hasExt || oe.isEmpty()) c else "$c.$oe"
     }
 
     fun hostOf(url: String): String =

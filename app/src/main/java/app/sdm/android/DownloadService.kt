@@ -147,7 +147,7 @@ class DownloadService : Service() {
             Store.update(id) { x ->
                 x.copy(st = St.DONE, progress = 1f, done = len, size = len, speed = 0L, name = out.name, cat = cat, uri = uri, note = "Selesai", segs = "")
             }
-            if (cat == "video") Thumbs.fromFile(applicationContext, id, out.file)
+            if (cat == "video" && !Thumbs.file(applicationContext, id).exists()) Thumbs.fromFile(applicationContext, id, out.file)
             Storage.clean(applicationContext, id)
             notifyDone(out.name, uri)
             clearFailedFor(item)
@@ -177,8 +177,9 @@ class DownloadService : Service() {
         val id = t.id
         val f = Fetcher(applicationContext, item, object : Fetcher.Cb {
             override fun meta(name: String, size: Long) {
-                Store.update(id) { x -> x.copy(name = name, size = size, cat = Fmt.category(name), note = "Mengunduh…") }
-                if (System.currentTimeMillis() - t.startedAt < 4000L) notifyStarted(id, name)
+                val shown = Fmt.finalName(item.custom, name)
+                Store.update(id) { x -> x.copy(name = shown, size = size, cat = Fmt.category(shown), note = "Mengunduh…") }
+                if (System.currentTimeMillis() - t.startedAt < 4000L) notifyStarted(id, shown)
             }
 
             override fun progress(done: Long, size: Long, speed: Long, segs: String) {
@@ -195,7 +196,7 @@ class DownloadService : Service() {
         t.fetcher = f
         if (t.wish != 0) throw StoppedException()
         val d = f.run()
-        return Out(d.file, d.name)
+        return Out(d.file, Fmt.finalName(item.custom, d.name))
     }
 
     private fun runMedia(t: Task, item: Item): Out {
@@ -210,10 +211,10 @@ class DownloadService : Service() {
             }
             Store.update(id) { x ->
                 if (x.st != St.RUNNING) x
-                else x.copy(progress = p, note = line, name = if (name.isNotBlank()) name else x.name, cat = if (x.mode == Mode.AUDIO) "music" else "video")
+                else x.copy(progress = p, note = line, name = if (name.isNotBlank()) Fmt.finalName(item.custom, name) else x.name, cat = if (x.mode == Mode.AUDIO) "music" else "video")
             }
         }
-        return Out(file, file.name)
+        return Out(file, Fmt.finalName(item.custom, file.name))
     }
 
     private fun checkStop() {

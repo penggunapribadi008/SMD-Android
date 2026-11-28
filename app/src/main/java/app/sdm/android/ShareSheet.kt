@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +52,9 @@ fun ShareSheet(url: String, onClose: () -> Unit) {
     var abr by remember { mutableStateOf(Prefs.abr) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val none = remember { MutableInteractionSource() }
-    val name = if (state is Pr.Ok) state.m.name else Dl.guessName(url)
+    val pv = rememberPreview(url, state, "")
+    var edited by remember { mutableStateOf<String?>(null) }
+    val shown = edited ?: defaultName(state, pv.data, url)
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -59,15 +64,17 @@ fun ShareSheet(url: String, onClose: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(interactionSource = none, indication = null, onClick = onClose)) {
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 640.dp)
                 .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).background(p.card)
                 .clickable(interactionSource = none, indication = null, onClick = { })
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             T("Unduh via Smart Download Manager", p.text, 16f, FontWeight.Bold)
             T(url, p.mute, 11.5f, maxLines = 2)
-            InfoCard(state, name)
+            InfoCard(state, shown, pv.data?.thumb, pv.loading)
+            NameField(shown, { edited = it }, nameSuffix(state, audio))
             if (state.isVideoLike()) {
                 MediaChoice(audio, { audio = it }, height, { height = it }, abr, { abr = it })
             }
@@ -83,9 +90,9 @@ fun ShareSheet(url: String, onClose: () -> Unit) {
                     if (state.isVideoLike()) {
                         val mode = if (audio) Mode.AUDIO else Mode.VIDEO
                         Prefs.mode = mode; Prefs.height = height; Prefs.abr = abr
-                        Dl.add(ctx, url, Kind.MEDIA, mode, height, "", abr)
+                        Dl.add(ctx, url, Kind.MEDIA, mode, height, "", abr, "", customName(edited, state, pv.data), pv.data?.thumb)
                     } else {
-                        Dl.add(ctx, url, Kind.AUTO, Prefs.mode, Prefs.height, "", Prefs.abr)
+                        Dl.add(ctx, url, Kind.AUTO, Prefs.mode, Prefs.height, "", Prefs.abr, "", customName(edited, state, pv.data), pv.data?.thumb)
                     }
                     Toast.makeText(ctx, "Unduhan dimulai", Toast.LENGTH_SHORT).show()
                     onClose()

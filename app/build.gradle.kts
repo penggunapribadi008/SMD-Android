@@ -5,7 +5,7 @@ plugins {
 }
 
 // Ganti angka ini untuk merilis versi baru; versionCode dihitung otomatis (1.2.3 -> 10203).
-val appVersion = "1.0.1"
+val appVersion = "1.0.2"
 val appVersionCode = appVersion.split('.').map { it.toInt() }.let { it[0] * 10000 + it[1] * 100 + it[2] }
 
 android {

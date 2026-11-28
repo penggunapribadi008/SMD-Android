@@ -1,6 +1,23 @@
 package app.sdm.android
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,15 +73,130 @@ fun rememberProbe(link: String?, debounce: Boolean): Pr {
     return pr
 }
 
+/** Gambar pratinjau mengikuti bentuk aslinya: video potret tetap potret, lanskap tetap lanskap. maxSide = sisi terpanjang. */
 @Composable
-fun InfoCard(state: Pr, name: String) {
+fun ThumbBox(img: ImageBitmap, maxSide: Dp, badge: Boolean, modifier: Modifier = Modifier) {
+    val ar = (img.width.toFloat() / img.height.toFloat()).coerceIn(0.5f, 2f)
+    val w = if (ar >= 1f) maxSide else maxSide * ar
+    val h = if (ar >= 1f) maxSide / ar else maxSide
+    Box(modifier.size(width = w, height = h).clip(RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+        Image(bitmap = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (badge) {
+            val bs = if (maxSide.value <= 72f) 20.dp else 28.dp
+            Box(Modifier.size(bs).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                Ico("play", Color.White, bs / 2)
+            }
+        }
+    }
+}
+
+class PreviewState(val loading: Boolean, val data: Preview?)
+
+/** Muat pratinjau (sampul + judul) sesuai jenis tautan: situs video (yt-dlp), halaman web (og:image), atau file video langsung. */
+@Composable
+fun rememberPreview(link: String?, state: Pr, ref: String): PreviewState {
+    val ctx = LocalContext.current
+    var res by remember { mutableStateOf(PreviewState(false, null)) }
+    val key = when (state) {
+        is Pr.Video -> "v"
+        is Pr.Page -> "p"
+        is Pr.Ok -> if (Fmt.category(state.m.name) == "video") "f" else "x"
+        else -> "x"
+    }
+    val st = state
+    LaunchedEffect(link, key) {
+        if (link == null || key == "x") { res = PreviewState(false, null); return@LaunchedEffect }
+        res = PreviewState(true, null)
+        val d = withContext(Dispatchers.IO) {
+            when (key) {
+                "v" -> Previews.forMedia(ctx, link, ref)
+                "p" -> Previews.forPage(link, ref)
+                else -> Previews.forVideoFile(if (st is Pr.Ok) st.m.url else link, ref)
+            }
+        }
+        res = PreviewState(false, d)
+    }
+    return res
+}
+
+/** Nama yang ditampilkan di kolom "Nama file" bila pengguna belum mengubahnya. */
+fun defaultName(state: Pr, pv: Preview?, link: String?): String = when {
+    state is Pr.Ok -> state.m.name
+    state.isVideoLike() && pv != null && pv.title.isNotBlank() -> Fmt.sanitize(pv.title).take(100)
+    link != null -> Dl.guessName(link)
+    else -> ""
+}
+
+/** Nama yang dikirim ke unduhan: pilihan pengguna; atau judul video; kosong = nama dari server. */
+fun customName(edited: String?, state: Pr, pv: Preview?): String {
+    if (edited != null) return edited.trim()
+    return if (state.isVideoLike() && pv != null && pv.title.isNotBlank()) Fmt.sanitize(pv.title).take(100) else ""
+}
+
+fun nameSuffix(state: Pr, audio: Boolean): String = if (state.isVideoLike()) (if (audio) ".mp3" else ".mp4") else ""
+
+@Composable
+fun NameField(value: String, onChange: (String) -> Unit, suffix: String) {
     val p = LocalPal.current
-    val ft = if (state.isVideoLike()) Pair("t-video", 0xFFEC4899L) else Fmt.fileType(name)
+    T("Nama file", p.mute, 11f, FontWeight.SemiBold)
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(4.dp)).background(p.fld)
+            .border(BorderStroke(1.dp, p.fln), RoundedCornerShape(4.dp)).padding(start = 10.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) T("Nama file", p.mute, 13f, maxLines = 1)
+            BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true,
+                textStyle = TextStyle(color = p.text, fontSize = 13.sp), cursorBrush = SolidColor(p.acc),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (suffix.isNotEmpty()) {
+            Spacer(Modifier.width(6.dp))
+            T(suffix, p.mute, 13f, maxLines = 1)
+        }
+    }
+}
+
+/** Baris pratinjau generik (dipakai Browser SDM): gambar atau ikon + dua baris teks. */
+@Composable
+fun PreviewRow(thumb: Bitmap?, loading: Boolean, line1: String, line2: String) {
+    val p = LocalPal.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(p.fld).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Ico(ft.first, Color(ft.second), 40.dp)
+        if (thumb != null) {
+            val img = remember(thumb) { thumb.asImageBitmap() }
+            ThumbBox(img, 88.dp, true)
+        } else {
+            Ico("t-video", Color(0xFFEC4899), 40.dp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            T(line1, p.text, 13.5f, FontWeight.SemiBold, 2)
+            T(line2, p.mute, 11.5f, maxLines = 1)
+            if (loading) T("Memuat pratinjau…", p.mute, 11f)
+        }
+    }
+}
+
+@Composable
+fun InfoCard(state: Pr, name: String, thumb: Bitmap?, loadingPreview: Boolean) {
+    val p = LocalPal.current
+    val ft = if (state.isVideoLike()) Pair("t-video", 0xFFEC4899L) else Fmt.fileType(name)
+    val videoish = state.isVideoLike() || Fmt.category(name) == "video"
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(p.fld).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (thumb != null) {
+            val img = remember(thumb) { thumb.asImageBitmap() }
+            ThumbBox(img, 88.dp, videoish)
+        } else {
+            Ico(ft.first, Color(ft.second), 40.dp)
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             when (state) {
@@ -77,8 +209,7 @@ fun InfoCard(state: Pr, name: String) {
                     T("Memeriksa tautan…", p.mute, 11.5f)
                 }
                 is Pr.Ok -> {
-                    T(state.m.name, p.text, 13.5f, FontWeight.SemiBold, 2)
-                    T(Fmt.size(state.m.size) + " · " + Fmt.typeLabel(state.m.name) + (if (state.m.ranges) " · multi-koneksi" else ""), p.mute, 11.5f, maxLines = 1)
+                    T(Fmt.size(state.m.size) + " · " + Fmt.typeLabel(state.m.name) + (if (state.m.ranges) " · multi-koneksi" else ""), p.text, 13.5f, FontWeight.SemiBold, 1)
                     T("Disimpan di Download/SDM/" + Storage.folderOf(Fmt.category(state.m.name)), p.mute, 11.5f, maxLines = 1)
                 }
                 is Pr.Video -> {
@@ -90,11 +221,11 @@ fun InfoCard(state: Pr, name: String) {
                     T("Videonya dicari otomatis. Kalau tidak ketemu, buka di Browser SDM.", p.mute, 11.5f)
                 }
                 is Pr.Err -> {
-                    T(name, p.text, 13.5f, FontWeight.SemiBold, 1)
                     T(state.msg, p.err, 11.5f, maxLines = 3)
                     T("Tetap bisa dicoba dengan tombol Unduh.", p.mute, 11.5f)
                 }
             }
+            if (loadingPreview) T("Memuat pratinjau…", p.mute, 11f)
         }
     }
 }

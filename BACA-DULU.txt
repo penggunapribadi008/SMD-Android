@@ -1,0 +1,22 @@
+UPDATE v1.0.2 — thumbnail sebelum unduh, bentuk potret/lanskap, ganti nama file
+
+Cara pakai: salin SEMUA isi folder ini ke repo (susunan folder sama dengan repo),
+pilih "Timpa/Replace", lalu push ke GitHub. Ada 14 file:
+
+  app/build.gradle.kts                                   (versi 1.0.2)
+  app/src/main/AndroidManifest.xml                       (modal naik di atas keyboard)
+  app/src/main/java/app/sdm/android/Preview.kt           (BARU)
+  app/src/main/java/app/sdm/android/Options.kt
+  app/src/main/java/app/sdm/android/ShareSheet.kt
+  app/src/main/java/app/sdm/android/Dialogs.kt
+  app/src/main/java/app/sdm/android/Browser.kt
+  app/src/main/java/app/sdm/android/MainActivity.kt
+  app/src/main/java/app/sdm/android/Dl.kt
+  app/src/main/java/app/sdm/android/DownloadService.kt
+  app/src/main/java/app/sdm/android/Model.kt
+  app/src/main/java/app/sdm/android/Store.kt
+  app/src/main/java/app/sdm/android/Thumbs.kt
+  KONTEKS-PROYEK.md                                      (catatan proyek)
+
+Syarat: sudah memakai update v1.0.1 (Thumbs.kt ada). Actions membuat rilis v1.0.2 (Latest);
+HP yang terpasang v1.0.1 memperbarui diri dari dalam aplikasi.

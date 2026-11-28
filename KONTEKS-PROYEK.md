@@ -5,7 +5,7 @@ Pemilik: Rama. Diperbarui Claude tiap chat baru; unggah file ini di awal chat su
 ## Ringkasan
 Versi Android dari Smart Download Manager (app PC: Rust + Slint, repo penggunapribadi008/Smart-Download-Manager, file konteks PC ada di repo itu).
 Stack: Kotlin + Jetpack Compose, minSdk 29, targetSdk 34. Build lewat GitHub Actions (`.github/workflows/android.yml`, pra-rilis `build-N`).
-Versi saat ini: 1.0.1 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
+Versi saat ini: 1.0.2 (versionCode dihitung otomatis dari `appVersion` di app/build.gradle.kts: 1.2.3 -> 10203).
 
 ## Struktur kode (app/src/main/java/app/sdm/android)
 - `Model.kt` Item, enum Mode/Kind/St, `Fmt` (format ukuran/tanggal, kategori, ikon jenis file; sama dengan PC).
@@ -17,6 +17,7 @@ Versi saat ini: 1.0.1 (versionCode dihitung otomatis dari `appVersion` di app/bu
 - `Dl.kt` pintu masuk (add/enqueue/pause/resume/redownload/delete). `Entry.kt` Bagikan, ClipActivity, QS tile.
 - `Options.kt` komponen bersama modal/dialog: Pr (hasil periksa tautan), rememberProbe, InfoCard, MediaChoice (Video/Audio + resolusi atau bitrate), BrowseLink.
 - `Updater.kt` (cek rilis latest GitHub, bandingkan versi, unduh APK, pasang via FileProvider) + `UpdateUi.kt` (dialog pembaruan, dipasang di akar app).
+- `Preview.kt` pratinjau sebelum unduh (Previews.forMedia via yt-dlp --dump-single-json, forPage og:image/og:title, forVideoFile frame lewat MediaMetadataRetriever dengan Referer/cookie). Komponen UI-nya di `Options.kt` (ThumbBox, NameField, rememberPreview, InfoCard, PreviewRow).
 - `Thumbs.kt` thumbnail video (MediaMetadataRetriever -> JPEG di cache/thumbs/<id>.jpg).
 - `AppTheme.kt` SdmTheme (dipakai layar utama + modal Bagikan). `ShareSheet.kt` modal Bagikan/clipboard (Video/Audio MP3/File + kualitas). `Browser.kt` browser SDM (WebView) yang mendeteksi video + dialog pilih unduhan.
 - UI: `Theme.kt` (palet PC, komponen), `MainActivity.kt` (drawer PUSAT/KATEGORI, daftar, filter), `Dialogs.kt` (Unduhan baru, konfirmasi hapus), `SettingsScreen.kt`.
@@ -67,6 +68,11 @@ Versi saat ini: 1.0.1 (versionCode dihitung otomatis dari `appVersion` di app/bu
 
 - 2026-11-28: v1.0.1 — thumbnail video. Permintaan Rama: untuk video yang diunduh, tampilkan thumbnail (bukan ikon). Video yang sudah selesai (kategori video) menampilkan frame video 72x44dp (crop) dengan tanda play; dibuat otomatis saat unduhan selesai (dari berkas sementara) dan secara lazy untuk video lama dari Download/SDM. File non-video tetap memakai ikon jenis file. Unduhan yang masih berjalan tetap berikon. Dihapus bersama item. Rama minta pembaruan dikirim hanya berupa file yang berubah, dalam satu folder dengan susunan path repo supaya tinggal menimpa.
   Diuji: kompilasi kode non-UI + cek sintaks UI. Belum diuji di HP (MediaMetadataRetriever butuh Android).
+
+- 2026-11-28: v1.0.2 — permintaan Rama: (1) thumbnail juga muncul SEBELUM unduh: di modal Bagikan, dialog Unduhan baru (+), dan Browser SDM (langkah detail); (2) thumbnail mengikuti bentuk video — potret tetap potret, lanskap tetap lanskap (ThumbBox: sisi terpanjang 72dp di daftar, 88dp di modal; rasio dibatasi 0,5–2); (3) kolom "Nama file" bisa diganti sebelum mengunduh.
+  Sumber pratinjau: situs video (TikTok/Reels/Shorts, dll.) = yt-dlp (judul + sampul); halaman web = og:image/og:title; file video langsung = frame via MediaMetadataRetriever; Browser SDM = poster <video>/og:image halaman, judul halaman, atau frame dari alamat video. Nama default: file = nama dari server; video = judul. Ekstensi ditambahkan otomatis (.mp4/.mp3 untuk video; ekstensi asli untuk file) bila pengguna tidak menulis ekstensi (Fmt.finalName, Item.custom). Pratinjau yang sudah dimuat disimpan sebagai thumbnail item, jadi unduhan yang masih berjalan pun sudah bergambar di daftar.
+  Browser SDM: ketuk video terdeteksi -> dialog "Unduh video" (pratinjau + nama + pilihan Video/Audio untuk stream) -> Unduh. Modal Bagikan/dialog + bisa digulir dan naik di atas keyboard (windowSoftInputMode adjustResize di manifest).
+  Diuji: Fmt.finalName (7 kasus), parseOg (3 kasus), kompilasi non-UI, sintaks UI. Belum diuji di HP: semua pratinjau (yt-dlp info, MediaMetadataRetriever dari URL), UI baru. Catatan: pratinjau situs video butuh mesin yt-dlp siap (beberapa detik pertama kali) dan bisa gagal diam-diam (tetap bisa unduh tanpa gambar).
 
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.

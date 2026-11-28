@@ -33,10 +33,12 @@ object Thumbs {
     fun fromUri(ctx: Context, id: String, uri: String): Boolean = grab(ctx, id) { it.setDataSource(ctx, Uri.parse(uri)) }
 
     /** Thumbnail siap pakai; dibuat bila belum ada. null bila tidak bisa (mis. bukan video). */
-    fun load(ctx: Context, id: String, uri: String?): Bitmap? {
+    fun put(ctx: Context, id: String, bmp: Bitmap): Boolean = save(ctx, id, bmp)
+
+    fun load(ctx: Context, id: String, uri: String?, generate: Boolean = true): Bitmap? {
         val f = file(ctx, id)
         if (!f.exists()) {
-            if (uri == null || id in failed) return null
+            if (!generate || uri == null || id in failed) return null
             if (!fromUri(ctx, id, uri)) { failed.add(id); return null }
         }
         return try { BitmapFactory.decodeFile(f.absolutePath) } catch (e: Exception) { null }

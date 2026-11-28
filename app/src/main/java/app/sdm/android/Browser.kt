@@ -60,7 +60,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONTokener
 
@@ -122,6 +124,11 @@ private const val JS_FIND = "(function(){var o=[];function a(u){if(u&&/^https?:/
     "d.querySelectorAll('iframe').forEach(function(f){try{scan(f.contentDocument)}catch(x){}})}catch(x){}}" +
     "scan(document);return JSON.stringify(o)})()"
 
+private const val JS_POSTER = "(function(){var v=document.querySelector('video');var p=(v&&v.poster)?v.poster:'';" +
+    "if(!p){var m=document.querySelector('meta[property=\"og:image\"]');if(m)p=m.content}return p||''})()"
+
+class Det(val cand: Cand?, val poster: String, val title: String)
+
 /**
  * Browser SDM: buka halaman, putar video, lalu unduh — untuk video yang tidak punya tombol Bagikan.
  * Mendeteksi alamat media (HLS/DASH/MP4/MP3) dari lalu lintas halaman, seperti ekstensi IDM di PC.
@@ -138,6 +145,7 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
     var canBack by remember { mutableStateOf(false) }
     var canFwd by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<Det?>(null) }
     val found = remember { mutableStateListOf<Cand>() }
 
     BackHandler {
@@ -286,31 +294,44 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
     }
 
     if (sheet) {
-        BrowserSheet(pageUrl, found.toList(), onDismiss = { sheet = false }, onPick = { c, mode, h, a ->
+        BrowserSheet(pageUrl, found.toList(), onDismiss = { sheet = false }, onSelect = { c ->
+            val w = wv
+            if (w == null) {
+                detail = Det(c, "", "")
+                sheet = false
+            } else {
+                w.evaluateJavascript(JS_POSTER) { r ->
+                    val poster = try { JSONTokener(r ?: "").nextValue() as? String } catch (e: Exception) { null } ?: ""
+                    detail = Det(c, poster, w.title ?: "")
+                    sheet = false
+                }
+            }
+        })
+    }
+    val dt = detail
+    if (dt != null) {
+        BrowserDetail(dt, pageUrl, onDismiss = { detail = null }, onStart = { mode, h, a, custom, thumb ->
+            val c = dt.cand
             val ref = pageUrl
             if (c == null || c.type == "stream") {
-                Dl.add(ctx, c?.url ?: pageUrl, Kind.MEDIA, mode, h, ref, a, initial)
+                Dl.add(ctx, c?.url ?: pageUrl, Kind.MEDIA, mode, h, ref, a, initial, custom, thumb)
             } else {
-                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, h, ref, a, initial)
+                Dl.add(ctx, c.url, Kind.FILE, Mode.VIDEO, h, ref, a, initial, custom, thumb)
             }
             Prefs.mode = mode
             Prefs.height = h
             Prefs.abr = a
             Toast.makeText(ctx, "Unduhan dimulai", Toast.LENGTH_SHORT).show()
-            sheet = false
+            detail = null
         })
     }
 }
 
+/** Daftar video yang terdeteksi; ketuk salah satu untuk melihat pratinjau, mengganti nama, lalu mengunduh. */
 @Composable
-private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Unit, onPick: (Cand?, Mode, Int, Int) -> Unit) {
+private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Unit, onSelect: (Cand?) -> Unit) {
     val p = LocalPal.current
-    var audio by remember { mutableStateOf(Prefs.mode == Mode.AUDIO) }
-    var height by remember { mutableStateOf(Prefs.height) }
-    var abr by remember { mutableStateOf(Prefs.abr) }
     val shape = RoundedCornerShape(6.dp)
-    val mode = if (audio) Mode.AUDIO else Mode.VIDEO
-
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.padding(16.dp).fillMaxWidth().clip(shape).background(p.card).border(BorderStroke(1.dp, p.line), shape).padding(18.dp),
@@ -318,20 +339,78 @@ private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Uni
         ) {
             T("Unduh dari halaman ini", p.text, 16f, FontWeight.Bold)
             T("Putar video untuk mendeteksi", p.mute, 12f)
-            MediaChoice(audio, { audio = it }, height, { height = it }, abr, { abr = it })
-            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (c in list) {
-                    CandRow(if (c.type == "audio") "t-audio" else "t-video", c.label, Sniff.typeText(c) + " · " + Dl.host(c.url)) { onPick(c, mode, height, abr) }
+                    CandRow(if (c.type == "audio") "t-audio" else "t-video", c.label, Sniff.typeText(c) + " · " + Dl.host(c.url)) { onSelect(c) }
                 }
                 if (list.isEmpty()) {
                     T("Belum ada video terdeteksi. Tutup, putar videonya, lalu buka lagi.", p.text, 12f, modifier = Modifier.padding(vertical = 4.dp))
                 }
                 // opsi halaman hanya untuk situs video yang pasti dikenal yt-dlp (YouTube, TikTok, dll.)
                 if (Dl.isMediaUrl(pageUrl)) {
-                    CandRow("t-video", "Halaman ini", Dl.host(pageUrl)) { onPick(null, mode, height, abr) }
+                    CandRow("t-video", "Halaman ini", Dl.host(pageUrl)) { onSelect(null) }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { DlgBtn("Tutup", false, onClick = onDismiss) }
+        }
+    }
+}
+
+/** Langkah terakhir: pratinjau (poster/frame video), nama file yang bisa diganti, pilihan Video/Audio untuk stream. */
+@Composable
+private fun BrowserDetail(d: Det, pageUrl: String, onDismiss: () -> Unit, onStart: (Mode, Int, Int, String, Bitmap?) -> Unit) {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    val c = d.cand
+    val target = c?.url ?: pageUrl
+    val streamLike = c == null || c.type == "stream"
+    var audio by remember { mutableStateOf(Prefs.mode == Mode.AUDIO) }
+    var height by remember { mutableStateOf(Prefs.height) }
+    var abr by remember { mutableStateOf(Prefs.abr) }
+    var edited by remember { mutableStateOf<String?>(null) }
+    var pv by remember { mutableStateOf<Preview?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    val shape = RoundedCornerShape(6.dp)
+
+    LaunchedEffect(target) {
+        loading = true
+        pv = withContext(Dispatchers.IO) {
+            var b: Bitmap? = null
+            var title = d.title
+            if (d.poster.isNotBlank()) b = Previews.fetchBitmap(d.poster, pageUrl)
+            if (b == null && c == null) {
+                val m = Previews.forMedia(ctx, pageUrl, pageUrl)
+                if (m != null) { b = m.thumb; if (m.title.isNotBlank()) title = m.title }
+            }
+            if (b == null && c != null) b = Previews.forVideoFile(c.url, pageUrl)?.thumb
+            Preview(title, b)
+        }
+        loading = false
+    }
+
+    val titleName = Fmt.sanitize(pv?.title ?: d.title).take(100).let { if ((pv?.title ?: d.title).isBlank()) "" else it }
+    val fallback = if (c != null) c.label else Dl.guessName(pageUrl)
+    val shown = edited ?: (if (titleName.isNotBlank()) titleName else fallback)
+    val urlExt = if (c != null) Fmt.ext(c.url.substringBefore('?').substringBefore('#')) else ""
+    val suffix = if (streamLike) (if (audio) ".mp3" else ".mp4") else (if (urlExt.isNotEmpty() && urlExt.length <= 5) ".$urlExt" else "")
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 640.dp).clip(shape).background(p.card).border(BorderStroke(1.dp, p.line), shape)
+                .verticalScroll(rememberScrollState()).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            T("Unduh video", p.text, 16f, FontWeight.Bold)
+            PreviewRow(pv?.thumb, loading, shown, Dl.host(target))
+            NameField(shown, { edited = it }, suffix)
+            if (streamLike) MediaChoice(audio, { audio = it }, height, { height = it }, abr, { abr = it })
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                DlgBtn("Batal", false, onClick = onDismiss)
+                DlgBtn("Unduh", true) {
+                    val custom = edited?.trim() ?: titleName
+                    onStart(if (audio) Mode.AUDIO else Mode.VIDEO, height, abr, custom, pv?.thumb)
+                }
+            }
         }
     }
 }

@@ -376,8 +376,8 @@ private fun Home(resumeTick: Int, tick: Int, openSettings: () -> Unit, openBrows
         is Dlg.New -> NewDialog(
             initial = d.initial,
             onDismiss = { dialog = null },
-            onStart = { url, kind, mode, h, a ->
-                Dl.add(ctx, url, kind, mode, h, "", a)
+            onStart = { url, kind, mode, h, a, nm, th ->
+                Dl.add(ctx, url, kind, mode, h, "", a, "", nm, th)
                 dialog = null
                 toast("Unduhan dimulai")
             },
@@ -569,22 +569,17 @@ private fun StatusPill(st: St) {
     ) { T(Fmt.statusText(st), colors.second, 11.5f, FontWeight.SemiBold, 1) }
 }
 
-/** Video yang sudah selesai: thumbnail (frame video) dengan tanda play; selain itu ikon jenis file seperti di PC. */
+/** Thumbnail mengikuti bentuk video (potret/lanskap); selain itu ikon jenis file seperti di PC. */
 @Composable
 private fun RowIcon(d: Item, ft: Pair<String, Long>) {
     val ctx = LocalContext.current
-    val isVideo = d.st == St.DONE && d.cat == "video"
+    val make = d.st == St.DONE && d.cat == "video"   // boleh dibuat dari file; selain itu hanya bila sudah ada (mis. dari pratinjau sebelum unduh)
     val bmp by produceState<ImageBitmap?>(null, d.id, d.uri, d.st) {
-        value = if (isVideo) withContext(Dispatchers.IO) { Thumbs.load(ctx, d.id, d.uri)?.asImageBitmap() } else null
+        value = withContext(Dispatchers.IO) { Thumbs.load(ctx, d.id, d.uri, make)?.asImageBitmap() }
     }
     val b = bmp
     if (b != null) {
-        Box(Modifier.padding(top = 2.dp).size(width = 72.dp, height = 44.dp).clip(RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-            Image(bitmap = b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                Ico("play", Color.White, 12.dp)
-            }
-        }
+        ThumbBox(b, 72.dp, d.cat == "video", Modifier.padding(top = 2.dp))
     } else {
         Ico(ft.first, Color(ft.second), 28.dp, Modifier.padding(top = 2.dp))
     }
