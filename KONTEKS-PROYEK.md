@@ -41,6 +41,15 @@ Versi saat ini: 0.4.0 (versionCode 4).
   4. Kasus filecoast.com/d/xxxx (halaman penyimpanan file, bukan file langsung, yt-dlp "Unsupported URL"): pesan galat kini "Halaman ini perlu dibuka di browser SDM", ikon aksi cepat item gagal jadi globe (buka Browser SDM), menu titik tiga ada "Buka di browser SDM", dialog/modal menampilkan "Buka di Browser SDM" untuk halaman web. Browser SDM sekarang juga mengambil alih tombol unduh file di situs (DownloadListener -> Fetcher dengan Referer + cookie). Tidak bisa otomatis menekan tombol/menunggu hitung mundur/captcha situs: pengguna melakukannya di Browser SDM.
   Diuji: kompilasi kode non-UI + tes JVM Fetcher (lolos). Belum diuji di HP: semua UI, browser, DownloadListener.
 
+- 2026-11-28: tanda tangan APK. Workflow kini `assembleRelease` dan menandatangani dengan keystore dari GitHub Secrets (SDM_KEYSTORE_BASE64, SDM_KEYSTORE_PASSWORD, SDM_KEY_ALIAS=sdm, SDM_KEY_PASSWORD). Tanpa secret, build tetap jalan dengan kunci debug. Keystore (sdm-release.jks) dibuat Claude, TIDAK ada di repo (.gitignore); password hanya ada di CARA-SIGN-APK.md milik Rama. Pindah dari kunci debug ke kunci rilis: uninstall versi lama sekali. Belum diuji karena build tidak bisa dijalankan di sandbox.
+
+- 2026-11-28 (lanjutan 0.4.0): laporan Rama: di Browser SDM video muncul/terputar tapi unduhan tetap gagal "Halaman ini perlu dibuka di browser SDM" (4 item gagal duplikat untuk filecoaster.com/d/...). Penyebab: video tidak terdeteksi (alamat tanpa ekstensi .mp4), sehingga yang terpilih hanya opsi "Halaman ini (yt-dlp)". Perbaikan:
+  1. Deteksi video: permintaan GET ber-header Range (cara pemutar meminta media) dianggap kandidat walau tanpa ekstensi; .m3u8 di mana saja pada path; JS juga memindai <video>/<audio>/<source> di iframe satu-origin + performance entries (video/audio).
+  2. Browser menampilkan bar "Video terdeteksi (N) — ketuk untuk mengunduh". Dialog unduh: kandidat terdeteksi di atas, opsi "Halaman ini (yt-dlp)" di bawah dengan peringatan; bila kosong ada petunjuk putar video dulu.
+  3. Dl.add memakai ulang item yang sama (gagal/dijeda) dengan pengaturan baru, tidak lagi menumpuk duplikat.
+  4. Pop-up (heads-up) "Unduhan dimulai" seperti Chrome (channel baru sdm_events, importance tinggi, tanpa suara, hilang 5 detik); selesai/gagal juga memakai channel itu.
+  Belum bisa: video yang hanya berupa blob/MSE tanpa alamat media yang terlihat, atau di iframe lintas-origin tanpa permintaan Range/ekstensi. Jika video Rama masih tak terdeteksi, perlu tahu alamat videonya (minta Rama membuka halaman, putar, dan melaporkan apa yang tampil di daftar deteksi).
+
 ## Belum dikerjakan / ide
 - Kategori buatan sendiri, dialog Unduhan selesai khusus, layar penuh (fullscreen) video di browser SDM.
 - Jika build GitHub Actions gagal: kirim log galatnya ke Claude.

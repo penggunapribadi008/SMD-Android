@@ -72,13 +72,24 @@ object Sniff {
     private val VIDEO = listOf(".mp4", ".webm", ".mkv", ".mov", ".m4v", ".flv", ".3gp")
     private val AUDIO = listOf(".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac")
 
+    private val NOT_MEDIA = listOf(".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".json", ".html", ".htm", ".map", ".vtt", ".srt")
+
+    /** Pemutar video meminta media dengan header Range; ini penanda kuat walau alamatnya tidak berakhiran .mp4. */
+    fun isMediaRange(url: String): Boolean {
+        if (!url.startsWith("http")) return false
+        val low = url.lowercase()
+        if (BAD.any { low.contains(it) }) return false
+        val path = low.substringBefore('?').substringBefore('#')
+        return NOT_MEDIA.none { path.endsWith(it) }
+    }
+
     fun classify(url: String): String? {
         if (!url.startsWith("http")) return null
         val low = url.lowercase()
         if (BAD.any { low.contains(it) }) return null
         val path = low.substringBefore('?').substringBefore('#')
         return when {
-            path.endsWith(".m3u8") || path.endsWith(".mpd") -> "stream"
+            path.contains(".m3u8") || path.endsWith(".mpd") -> "stream"
             VIDEO.any { path.endsWith(it) } -> "file"
             AUDIO.any { path.endsWith(it) } -> "audio"
             else -> null
@@ -105,8 +116,11 @@ fun normalizeUrl(s: String): String {
 }
 
 private const val JS_FIND = "(function(){var o=[];function a(u){if(u&&/^https?:/.test(u)&&o.indexOf(u)<0)o.push(u)}" +
-    "document.querySelectorAll('video,audio,source').forEach(function(e){a(e.currentSrc);a(e.src)});" +
-    "return JSON.stringify(o)})()"
+    "function scan(d){try{d.querySelectorAll('video,audio,source').forEach(function(e){a(e.currentSrc);a(e.src)});" +
+    "var p=d.defaultView.performance.getEntriesByType('resource');" +
+    "for(var i=0;i<p.length;i++){if(p[i].initiatorType==='video'||p[i].initiatorType==='audio')a(p[i].name)}" +
+    "d.querySelectorAll('iframe').forEach(function(f){try{scan(f.contentDocument)}catch(x){}})}catch(x){}}" +
+    "scan(document);return JSON.stringify(o)})()"
 
 /**
  * Browser SDM: buka halaman, putar video, lalu unduh — untuk video yang tidak punya tombol Bagikan.
@@ -198,7 +212,8 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val u = request?.url?.toString()
                         if (u != null) {
-                            val t = Sniff.classify(u)
+                            val hasRange = request.requestHeaders.keys.any { it.equals("Range", true) } && request.method == "GET"
+                            val t = Sniff.classify(u) ?: (if (hasRange && Sniff.isMediaRange(u)) "file" else null)
                             if (t != null) {
                                 main.post {
                                     if (found.none { it.url == u } && found.size < 30) found.add(Cand(u, t, Dl.guessName(u)))
@@ -242,6 +257,16 @@ fun BrowserScreen(initial: String, onBack: () -> Unit) {
             },
         )
 
+        if (found.isNotEmpty() && !sheet) {
+            Row(
+                Modifier.fillMaxWidth().background(p.acc).clickable { sheet = true }.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Ico("download", p.onAcc, 18.dp)
+                Spacer(Modifier.width(10.dp))
+                T("Video terdeteksi (" + found.size + ") — ketuk untuk mengunduh", p.onAcc, 13f, FontWeight.SemiBold, 1, Modifier.weight(1f))
+            }
+        }
         Row(Modifier.fillMaxWidth().background(p.side).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn("back", { wv?.goBack() }, 40.dp, enabled = canBack)
             IconBtn("forward", { wv?.goForward() }, 40.dp, enabled = canFwd)
@@ -295,11 +320,13 @@ private fun BrowserSheet(pageUrl: String, list: List<Cand>, onDismiss: () -> Uni
             T("Putar videonya dulu supaya terdeteksi, lalu pilih yang mau diunduh. Tombol unduh di situs (zip, apk, pdf, dll.) otomatis diambil SDM.", p.mute, 12f)
             MediaChoice(audio, { audio = it }, height, { height = it }, abr, { abr = it })
             Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                CandRow("t-video", "Halaman ini (yt-dlp)", Dl.host(pageUrl) + " — cari video otomatis") { onPick(null, mode, height, abr) }
                 for (c in list) {
                     CandRow(if (c.type == "audio") "t-audio" else "t-video", c.label, Sniff.typeText(c) + " · " + Dl.host(c.url)) { onPick(c, mode, height, abr) }
                 }
-                if (list.isEmpty()) T("Belum ada video terdeteksi di halaman ini.", p.mute, 12f, modifier = Modifier.padding(top = 4.dp))
+                if (list.isEmpty()) {
+                    T("Belum ada video terdeteksi. Tutup ini, ketuk tombol play di video, tunggu beberapa detik sampai muncul bar \"Video terdeteksi\".", p.text, 12f, modifier = Modifier.padding(vertical = 4.dp))
+                }
+                CandRow("t-video", "Halaman ini (yt-dlp)", "Hanya untuk situs yang dikenal yt-dlp; di situs lain biasanya gagal") { onPick(null, mode, height, abr) }
             }
             T("Video berDRM (mis. layanan streaming berbayar) tidak bisa diunduh.", p.mute, 11f)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { DlgBtn("Tutup", false, onClick = onDismiss) }

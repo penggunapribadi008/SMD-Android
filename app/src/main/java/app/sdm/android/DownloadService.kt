@@ -24,6 +24,7 @@ class DownloadService : Service() {
         @Volatile var wish = 0   // 0 tidak ada, 1 jeda, 2 batal/hapus
         @Volatile var fetcher: Fetcher? = null
         @Volatile var future: Future<*>? = null
+        @Volatile var startedAt = 0L
     }
 
     private class Out(val file: File, val name: String)
@@ -51,6 +52,11 @@ class DownloadService : Service() {
         nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CH, "Unduhan berjalan", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CH_DONE, "Unduhan selesai", NotificationManager.IMPORTANCE_DEFAULT))
+        // pop-up (heads-up) saat unduhan dimulai / selesai / gagal, seperti Chrome; tanpa suara
+        val ev = NotificationChannel(CH_EVENT, "Pemberitahuan unduhan (pop-up)", NotificationManager.IMPORTANCE_HIGH)
+        ev.setSound(null, null)
+        ev.enableVibration(false)
+        nm.createNotificationChannel(ev)
         gate = Semaphore(Prefs.parallel.coerceIn(1, 4), true)
         Store.addListener(listener)
     }
@@ -116,6 +122,8 @@ class DownloadService : Service() {
         val id = t.id
         val item = Store.get(id) ?: return
         Store.update(id) { x -> x.copy(st = St.RUNNING, speed = 0L, note = "Menyiapkan…") }
+        t.startedAt = System.currentTimeMillis()
+        notifyStarted(id, item.name)
         try {
             val media = when (item.kind) {
                 Kind.MEDIA -> true
@@ -158,6 +166,7 @@ class DownloadService : Service() {
         val f = Fetcher(applicationContext, item, object : Fetcher.Cb {
             override fun meta(name: String, size: Long) {
                 Store.update(id) { x -> x.copy(name = name, size = size, cat = Fmt.category(name), note = "Mengunduh…") }
+                if (System.currentTimeMillis() - t.startedAt < 4000L) notifyStarted(id, name)
             }
 
             override fun progress(done: Long, size: Long, speed: Long, segs: String) {
@@ -182,7 +191,11 @@ class DownloadService : Service() {
         var name = ""
         val file = Downloader.run(applicationContext, item) { p, line ->
             val mark = "Destination: "
-            if (line.contains(mark)) name = line.substringAfter(mark).substringAfterLast('/')
+            if (line.contains(mark)) {
+                val first = name.isBlank()
+                name = line.substringAfter(mark).substringAfterLast('/')
+                if (first && System.currentTimeMillis() - t.startedAt < 4000L) notifyStarted(id, name)
+            }
             Store.update(id) { x ->
                 if (x.st != St.RUNNING) x
                 else x.copy(progress = p, note = line, name = if (name.isNotBlank()) name else x.name, cat = if (x.mode == Mode.AUDIO) "music" else "video")
@@ -285,9 +298,28 @@ class DownloadService : Service() {
         return b.build()
     }
 
+    private fun startNid(id: String): Int = (id.hashCode() and 0x0FFFFFFF) or 0x20000000
+
+    /** Pop-up singkat "Unduhan dimulai" (hilang sendiri setelah beberapa detik). */
+    private fun notifyStarted(id: String, name: String) {
+        try {
+            val n = Notification.Builder(this, CH_EVENT)
+                .setSmallIcon(R.drawable.ic_download)
+                .setContentTitle("Unduhan dimulai")
+                .setContentText(name)
+                .setContentIntent(openApp())
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setTimeoutAfter(5000)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .build()
+            nm.notify(startNid(id), n)
+        } catch (e: Exception) { }
+    }
+
     private fun notifyFailed(name: String, msg: String) {
         try {
-            val n = Notification.Builder(this, CH_DONE)
+            val n = Notification.Builder(this, CH_EVENT)
                 .setSmallIcon(R.drawable.ic_info)
                 .setContentTitle("Unduhan gagal")
                 .setContentText(name + " — " + msg)
@@ -304,7 +336,7 @@ class DownloadService : Service() {
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), Storage.mimeOf(name))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             val pi = PendingIntent.getActivity(this, uri.hashCode(), view, PendingIntent.FLAG_IMMUTABLE)
-            val n = Notification.Builder(this, CH_DONE)
+            val n = Notification.Builder(this, CH_EVENT)
                 .setSmallIcon(R.drawable.ic_check)
                 .setContentTitle("Unduhan selesai")
                 .setContentText(name)
@@ -326,6 +358,7 @@ class DownloadService : Service() {
     companion object {
         private const val CH = "sdm_downloads"
         private const val CH_DONE = "sdm_done"
+        private const val CH_EVENT = "sdm_events"
         private const val NID = 1
         @Volatile var running = false
     }

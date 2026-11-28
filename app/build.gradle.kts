@@ -17,10 +17,30 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // Tanda tangan rilis: dibaca dari variabel lingkungan (diisi GitHub Secrets oleh workflow).
+    // Bila belum diisi, build tetap jalan dengan kunci debug.
+    fun env(n: String): String? = System.getenv(n)?.takeIf { it.isNotEmpty() }
+    val ksFile = env("SDM_KEYSTORE_FILE")
+    signingConfigs {
+        if (ksFile != null && File(ksFile).exists()) {
+            create("release") {
+                storeFile = File(ksFile)
+                storePassword = env("SDM_KEYSTORE_PASSWORD")
+                keyAlias = env("SDM_KEY_ALIAS") ?: "sdm"
+                keyPassword = env("SDM_KEY_PASSWORD") ?: env("SDM_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

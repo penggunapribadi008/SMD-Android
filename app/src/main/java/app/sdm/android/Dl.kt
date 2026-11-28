@@ -52,10 +52,17 @@ object Dl {
 
     /** Tambah unduhan baru dan langsung jalan. Bila tautan yang sama masih aktif/dijeda, dilanjutkan saja. */
     fun add(ctx: Context, url: String, kind: Kind, mode: Mode, height: Int, ref: String = "", abr: Int = Prefs.abr): Item {
-        val same = Store.items.firstOrNull { it.url == url && it.st != St.DONE && it.st != St.FAILED }
+        val same = Store.items.firstOrNull { it.url == url && it.st != St.DONE }
         if (same != null) {
-            if (same.st == St.PAUSED) resume(ctx, same.id)
-            return same
+            if (same.st == St.RUNNING || same.st == St.QUEUED) return same
+            // dijeda/gagal: pakai item yang sama dengan pengaturan baru (tidak menumpuk duplikat)
+            Storage.clean(ctx, same.id)
+            Store.update(same.id) { x ->
+                x.copy(kind = kind, mode = mode, height = height, abr = abr, ref = if (ref.isNotEmpty()) ref else x.ref,
+                    progress = 0f, done = 0L, segs = "", note = "Menunggu")
+            }
+            resume(ctx, same.id)
+            return Store.get(same.id) ?: same
         }
         val name = guessName(url)
         val cat = if (kind == Kind.MEDIA) (if (mode == Mode.AUDIO) "music" else "video") else Fmt.category(name)
